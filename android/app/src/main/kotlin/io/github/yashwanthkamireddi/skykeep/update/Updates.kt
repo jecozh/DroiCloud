@@ -371,7 +371,7 @@ object Updates {
   private fun clearOldDownloads(context: Context) {
     val now = installed ?: return
     File(context.cacheDir, "updates").listFiles()?.forEach { f ->
-      val v = Version.parse(f.name.removePrefix("Skykeep-").substringBefore("-android"))
+      val v = Version.parse(f.name.removePrefix("DroiCloud-").substringBefore("-android"))
       if (v == null || v <= now) f.delete()
     }
   }
@@ -383,7 +383,7 @@ object Updates {
     connection.readTimeout = 30_000
     connection.instanceFollowRedirects = true
     // GitHub refuses requests that don't name themselves.
-    connection.setRequestProperty("User-Agent", "Skykeep-Android/${BuildConfig.VERSION_NAME}")
+    connection.setRequestProperty("User-Agent", "DroiCloud-Android/${BuildConfig.VERSION_NAME}")
     if (json) {
       connection.setRequestProperty("Accept", "application/vnd.github+json")
       connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")

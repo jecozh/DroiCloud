@@ -69,7 +69,7 @@ const val SUMS = "SHA256SUMS-android.txt"
 
 /**
  * The release `tag` names as this phone's update, from its files: the APK named with the version
- * (Skykeep-0.1.46-android.apk, the same bytes as Skykeep-android.apk; the versioned one is chosen
+ * (DroiCloud-0.1.46-android.apk, the same bytes as DroiCloud-android.apk; the versioned one is chosen
  * so the file can never be a later release's) and the checksum list. Null when either is missing,
  * a file is somewhere other than this project's releases, or the tag is not a version, so a
  * half-published release is never offered.
@@ -78,7 +78,7 @@ fun releaseOf(tag: String, assets: List<Asset>): Release? {
   val version = Version.parse(tag) ?: return null
   val bare = tag.trim().removePrefix("v")
   fun named(name: String) = assets.firstOrNull { it.name == name && it.url.startsWith(DOWNLOADS) && it.size > 0 }
-  val apk = named("Skykeep-$bare-android.apk") ?: return null
+  val apk = named("DroiCloud-$bare-android.apk") ?: return null
   val sums = named(SUMS) ?: return null
   return Release(version, apk, sums)
 }

@@ -304,9 +304,9 @@ object PhotoBackup {
         // few times at most, and never in the way of the photos after it.
         val n = Tries.failed(tries, t.key)
         if (n < Tries.MOST) retry += t.key else retry -= t.key
-        android.util.Log.w("Skykeep", "A photo wasn't backed up this time (try $n of ${Tries.MOST})")
+        android.util.Log.w("DroiCloud", "A photo wasn't backed up this time (try $n of ${Tries.MOST})")
       } else {
-        if (outcome is PBackup.Refused) android.util.Log.w("Skykeep", "A photo wasn't backed up: ${outcome.reason}")
+        if (outcome is PBackup.Refused) android.util.Log.w("DroiCloud", "A photo wasn't backed up: ${outcome.reason}")
         tries.remove(t.key); retry -= t.key
       }
       advance(p, t)

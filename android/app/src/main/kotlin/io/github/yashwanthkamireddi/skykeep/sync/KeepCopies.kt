@@ -63,8 +63,8 @@ object KeepCopies {
   private const val SPARE_BYTES = 2L shl 30
 
   /** Where the copies go, as MediaStore names folders. */
-  private val PICTURES = "${android.os.Environment.DIRECTORY_PICTURES}/Skykeep/"
-  private val DOWNLOADS = "${android.os.Environment.DIRECTORY_DOWNLOADS}/Skykeep/"
+  private val PICTURES = "${android.os.Environment.DIRECTORY_PICTURES}/DroiCloud/"
+  private val DOWNLOADS = "${android.os.Environment.DIRECTORY_DOWNLOADS}/DroiCloud/"
 
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -225,7 +225,7 @@ object KeepCopies {
           copyPhoto(context, engine, photo)
         } catch (x: Exception) {
           if (!x.fromEngine() && x !is java.io.IOException && x !is IllegalStateException && x !is SecurityException) throw x
-          android.util.Log.w("Skykeep", "A photo's copy wasn't made this time: ${x.javaClass.simpleName}")
+          android.util.Log.w("DroiCloud", "A photo's copy wasn't made this time: ${x.javaClass.simpleName}")
           false
         }
         if (!copied) skip += photo.id
@@ -271,7 +271,7 @@ object KeepCopies {
           keepFile(context, engine, item, at, records[item.id], here)
         } catch (x: Exception) {
           if (!x.fromEngine() && x !is java.io.IOException && x !is IllegalStateException && x !is SecurityException) throw x
-          android.util.Log.w("Skykeep", "A Drive file's copy wasn't made this time: ${x.javaClass.simpleName}")
+          android.util.Log.w("DroiCloud", "A Drive file's copy wasn't made this time: ${x.javaClass.simpleName}")
         }
       }
     }

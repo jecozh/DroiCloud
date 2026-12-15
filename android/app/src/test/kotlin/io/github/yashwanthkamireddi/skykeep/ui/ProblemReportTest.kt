@@ -93,7 +93,7 @@ class ProblemReportTest {
     assertEquals(parts.map { it.name to it.text }, back)
     val all = parts.joinToString("") { it.text }
     assertFalse(all, "alex" in all || "Holiday" in all)
-    assertTrue(all, "Part of Skykeep: Photos" in all && "Android: 16 (API 36)" in all)
+    assertTrue(all, "Part of DroiCloud: Photos" in all && "Android: 16 (API 36)" in all)
   }
 
   @Test fun theIssueAddressIsFilledInAndNeverTooLong() {

@@ -87,7 +87,7 @@ class DriveProxy(
   override fun onRead(offset: Long, size: Int, data: ByteArray): Int = try {
     blocks.read(offset, size, data)
   } catch (e: Exception) {
-    android.util.Log.w("Skykeep", "A part of a Drive file couldn't be read: ${e.reason(e.javaClass.simpleName)}")
+    android.util.Log.w("DroiCloud", "A part of a Drive file couldn't be read: ${e.reason(e.javaClass.simpleName)}")
     throw ErrnoException("onRead", OsConstants.EIO)
   }
 

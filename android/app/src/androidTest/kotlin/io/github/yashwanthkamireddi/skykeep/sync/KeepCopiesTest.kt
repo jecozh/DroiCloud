@@ -62,7 +62,7 @@ private class FakeCloud : AccountInterface by refuse {
 
 /**
  * The copies kept in shared storage (#590), through the real MediaStore: photos land in
- * Pictures/Skykeep once each; Drive files in Download/Skykeep in their folders, written again in
+ * Pictures/DroiCloud once each; Drive files in Download/DroiCloud in their folders, written again in
  * place when iCloud has a new version and moved when moved there; a copy the person deleted is not
  * made again until the setting is turned on again. A copy made twice, or written over the wrong
  * file, is the person's storage and trust; so is one brought back after they deleted it.
@@ -93,8 +93,8 @@ class KeepCopiesTest {
   private fun text(uri: Uri) = cr.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
 
   private fun clear() {
-    cr.delete(images, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("Pictures/Skykeep/%"))
-    cr.delete(downloads, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("Download/Skykeep/%"))
+    cr.delete(images, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("Pictures/DroiCloud/%"))
+    cr.delete(downloads, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("Download/DroiCloud/%"))
   }
 
   @Before fun setUp() {
@@ -112,16 +112,16 @@ class KeepCopiesTest {
   @Test fun photosAreCopiedOnceEachIntoPictures() {
     run()
     run()
-    // The second photo's name came with "../": it lands in Pictures/Skykeep all the same, not hidden.
-    assertEquals(listOf("Pictures/Skykeep/IMG_0001.JPG", "Pictures/Skykeep/_IMG_0002.JPG"), kept(images, "Pictures/Skykeep/").keys.toList())
+    // The second photo's name came with "../": it lands in Pictures/DroiCloud all the same, not hidden.
+    assertEquals(listOf("Pictures/DroiCloud/IMG_0001.JPG", "Pictures/DroiCloud/_IMG_0002.JPG"), kept(images, "Pictures/DroiCloud/").keys.toList())
     assertEquals(2, cloud.keepCopies(KKind.PHOTOS).size)
   }
 
   @Test fun driveFilesAreKeptUpToDateInTheirFolders() {
     run()
-    var here = kept(downloads, "Download/Skykeep/")
-    assertEquals(listOf("Download/Skykeep/Docs/a.txt", "Download/Skykeep/b.txt"), here.keys.toList())
-    val a = here.getValue("Download/Skykeep/Docs/a.txt")
+    var here = kept(downloads, "Download/DroiCloud/")
+    assertEquals(listOf("Download/DroiCloud/Docs/a.txt", "Download/DroiCloud/b.txt"), here.keys.toList())
+    val a = here.getValue("Download/DroiCloud/Docs/a.txt")
     assertEquals("one", text(a))
 
     // A new version in iCloud, then a.txt renamed and moved to the top: the same copy, written
@@ -130,23 +130,23 @@ class KeepCopiesTest {
     cloud.files["FILE::a"] = DItem("FILE::a", FakeCloud.ROOT, "c.txt", false, 4, null, null, "v2")
     KeepCopies.set(context, KKind.DRIVE, true) // due now, not in six hours
     run()
-    here = kept(downloads, "Download/Skykeep/")
-    assertEquals(listOf("Download/Skykeep/b.txt", "Download/Skykeep/c.txt"), here.keys.toList())
-    assertEquals(a, here.getValue("Download/Skykeep/c.txt"))
+    here = kept(downloads, "Download/DroiCloud/")
+    assertEquals(listOf("Download/DroiCloud/b.txt", "Download/DroiCloud/c.txt"), here.keys.toList())
+    assertEquals(a, here.getValue("Download/DroiCloud/c.txt"))
     assertEquals("two!", text(a))
   }
 
   @Test fun aCopyThePersonDeletedComesBackOnlyWhenTurnedOnAgain() {
     run()
-    cr.delete(kept(downloads, "Download/Skykeep/").getValue("Download/Skykeep/b.txt"), null, null)
+    cr.delete(kept(downloads, "Download/DroiCloud/").getValue("Download/DroiCloud/b.txt"), null, null)
     cloud.files["FILE::b"] = cloud.files.getValue("FILE::b").copy(etag = "v2")
     // Walked again (as every few hours), with a new version in iCloud: still left deleted.
     context.getSharedPreferences("keep-copies", android.content.Context.MODE_PRIVATE).edit().putLong("drive-walked", 0).commit()
     run()
-    assertNull(kept(downloads, "Download/Skykeep/")["Download/Skykeep/b.txt"])
+    assertNull(kept(downloads, "Download/DroiCloud/")["Download/DroiCloud/b.txt"])
     // Turned on again: every copy is there once more.
     KeepCopies.set(context, KKind.DRIVE, true)
     run()
-    assertEquals("bee", text(kept(downloads, "Download/Skykeep/").getValue("Download/Skykeep/b.txt")))
+    assertEquals("bee", text(kept(downloads, "Download/DroiCloud/").getValue("Download/DroiCloud/b.txt")))
   }
 }

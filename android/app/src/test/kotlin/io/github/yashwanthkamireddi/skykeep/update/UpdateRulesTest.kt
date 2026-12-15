@@ -45,9 +45,9 @@ class UpdateRulesTest {
       assertNull(bad, Version.parse(bad))
   }
 
-  private val apk = Asset("Skykeep-0.1.47-android.apk", 16_239_311, "${DOWNLOADS}v0.1.47/Skykeep-0.1.47-android.apk")
+  private val apk = Asset("DroiCloud-0.1.47-android.apk", 16_239_311, "${DOWNLOADS}v0.1.47/DroiCloud-0.1.47-android.apk")
   private val sums = Asset(SUMS, 93, "${DOWNLOADS}v0.1.47/$SUMS")
-  private val unversioned = Asset("Skykeep-android.apk", 16_239_311, "${DOWNLOADS}v0.1.47/Skykeep-android.apk")
+  private val unversioned = Asset("DroiCloud-android.apk", 16_239_311, "${DOWNLOADS}v0.1.47/DroiCloud-android.apk")
 
   /** The update is the APK named with the release's version, beside its checksum list. */
   @Test
@@ -63,7 +63,7 @@ class UpdateRulesTest {
   fun aHalfPublishedOrForeignReleaseIsNotOffered() {
     assertNull(releaseOf("v0.1.47", listOf(unversioned, sums)))
     assertNull(releaseOf("v0.1.47", listOf(apk)))
-    assertNull(releaseOf("v0.1.47", listOf(apk.copy(url = "https://example.com/Skykeep-0.1.47-android.apk"), sums)))
+    assertNull(releaseOf("v0.1.47", listOf(apk.copy(url = "https://example.com/DroiCloud-0.1.47-android.apk"), sums)))
     assertNull(releaseOf("v0.1.47", listOf(apk.copy(size = 0), sums)))
     assertNull(releaseOf("latest", listOf(apk, sums)))
   }
@@ -73,12 +73,12 @@ class UpdateRulesTest {
   /** sha256sum's own line, text or binary mode, read for the file it names and no other. */
   @Test
   fun theChecksumListGivesTheFilesHash() {
-    assertEquals(hash, checksumOf("$hash  Skykeep-0.1.47-android.apk\n", apk.name))
-    assertEquals(hash, checksumOf("$hash *Skykeep-0.1.47-android.apk", apk.name))
-    assertEquals(hash, checksumOf("${hash.uppercase()}  Skykeep-0.1.47-android.apk\r\n", apk.name))
-    assertNull(checksumOf("$hash  Skykeep-0.1.46-android.apk\n", apk.name))
-    assertNull(checksumOf("$hash  Skykeep-0.1.47-android.apk.old\n", apk.name))
-    assertNull(checksumOf("abc123  Skykeep-0.1.47-android.apk\n", apk.name))
+    assertEquals(hash, checksumOf("$hash  DroiCloud-0.1.47-android.apk\n", apk.name))
+    assertEquals(hash, checksumOf("$hash *DroiCloud-0.1.47-android.apk", apk.name))
+    assertEquals(hash, checksumOf("${hash.uppercase()}  DroiCloud-0.1.47-android.apk\r\n", apk.name))
+    assertNull(checksumOf("$hash  DroiCloud-0.1.46-android.apk\n", apk.name))
+    assertNull(checksumOf("$hash  DroiCloud-0.1.47-android.apk.old\n", apk.name))
+    assertNull(checksumOf("abc123  DroiCloud-0.1.47-android.apk\n", apk.name))
     assertNull(checksumOf("", apk.name))
   }
 

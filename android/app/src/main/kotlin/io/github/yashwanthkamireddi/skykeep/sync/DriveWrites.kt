@@ -72,7 +72,7 @@ class DriveSendWorker(context: Context, params: WorkerParameters) : CoroutineWor
           is WriteSent.Sent -> {
             // The copy is Apple's version now: never fetched again for being older.
             if (sent.settled) copy?.setLastModified(System.currentTimeMillis()) else again = true
-            if (sent.conflicted) android.util.Log.w("Skykeep", "A file changed on another device first; this phone's went beside it")
+            if (sent.conflicted) android.util.Log.w("DroiCloud", "A file changed on another device first; this phone's went beside it")
             notifyFolder(sent.item.parentId ?: item?.parentId)
           }
           // Still open in the app writing it: sent once it closes it (DriveProvider asks).
@@ -80,7 +80,7 @@ class DriveSendWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
       } catch (e: Exception) {
         if (!e.fromEngine()) throw e
-        android.util.Log.w("Skykeep", "A file saved in iCloud Drive wasn't sent yet: ${e.reason("try again")}")
+        android.util.Log.w("DroiCloud", "A file saved in iCloud Drive wasn't sent yet: ${e.reason("try again")}")
         failed = true
       }
     }

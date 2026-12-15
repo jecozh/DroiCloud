@@ -167,12 +167,12 @@ object ReminderAlerts {
     // and says why in the log; it is never dropped quietly.
     val ticked = runCatching { engine.reminderTick(guid, true) }
     ticked.exceptionOrNull()?.let {
-      android.util.Log.w("Skykeep", "Completed from an alert wasn't recorded: ${(it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it}")
+      android.util.Log.w("DroiCloud", "Completed from an alert wasn't recorded: ${(it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it}")
       return
     }
     NotificationManagerCompat.from(context).cancel(guid.hashCode())
     val account = io.github.yashwanthkamireddi.skykeep.ui.phoneAccount(context)
-    if (account == null) android.util.Log.w("Skykeep", "Completed from an alert: no account to sync")
+    if (account == null) android.util.Log.w("DroiCloud", "Completed from an alert: no account to sync")
     account?.let {
       ContentResolver.requestSync(it, REMINDERS_AUTHORITY, Bundle().apply {
         putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)

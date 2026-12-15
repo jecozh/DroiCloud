@@ -15,23 +15,23 @@ import org.w3c.dom.Element
 class LaunchersTest {
   private val android = "http://schemas.android.com/apk/res/android"
 
-  /** Each activity-alias in the manifest: its name to the app its meta-data names. */
+  /** Each launcher entry in the manifest (an activity that names an app in its meta-data): its name to that app. */
   private fun aliases(): Map<String, String?> {
     val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
     val doc = factory.newDocumentBuilder().parse(File("src/main/AndroidManifest.xml"))
-    val list = doc.getElementsByTagName("activity-alias")
-    return (0 until list.length).associate { i ->
-      val alias = list.item(i) as Element
-      val meta = alias.getElementsByTagName("meta-data")
+    val list = doc.getElementsByTagName("activity")
+    return (0 until list.length).map { list.item(it) as Element }.mapNotNull { entry ->
+      val meta = entry.getElementsByTagName("meta-data")
       val app = (0 until meta.length).map { meta.item(it) as Element }
         .firstOrNull { it.getAttributeNS(android, "name") == LAUNCHER_APP }?.getAttributeNS(android, "value")
-      alias.getAttributeNS(android, "name") to app
-    }
+      // MainActivity names no app (its own entry); the others are one task each.
+      app?.let { entry.getAttributeNS(android, "name") to it }
+    }.toMap()
   }
 
   @Test fun eachAppsEntryOpensItsTab() {
     assertEquals(
-      mapOf(".Reminders" to Tab.Reminders, ".Notes" to Tab.Notes, ".Photos" to Tab.Photos, ".Drive" to Tab.Drive),
+      mapOf(".RemindersEntryActivity" to Tab.Reminders, ".NotesEntryActivity" to Tab.Notes, ".PhotosEntryActivity" to Tab.Photos, ".DriveEntryActivity" to Tab.Drive),
       aliases().mapValues { (_, app) -> tabFor(app) },
     )
   }

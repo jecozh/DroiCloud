@@ -52,20 +52,20 @@
     <string name="main_sentences">%1$s %2$s</string>
 
     <string name="setup_welcome_title">Tu iCloud, en Android</string>
-    <string name="setup_welcome_lede">Recordatorios, Notas, Fotos e iCloud Drive en Skykeep; tus contactos y calendarios en las apps de este teléfono. Todo sincronizado con tu iPhone, iPad y Mac, en ambos sentidos.</string>
+    <string name="setup_welcome_lede">Recordatorios, Notas, Fotos e iCloud Drive en DroiCloud; tus contactos y calendarios en las apps de este teléfono. Todo sincronizado con tu iPhone, iPad y Mac, en ambos sentidos.</string>
     <string name="setup_fact_offline">Funciona sin conexión. Todo se abre desde este teléfono, y los cambios se envían cuando vuelves a estar en línea.</string>
-    <string name="setup_fact_private">Tus datos solo van a Apple. Sin cuenta de Skykeep, sin anuncios, sin rastreo.</string>
+    <string name="setup_fact_private">Tus datos solo van a Apple. Sin cuenta de DroiCloud, sin anuncios, sin rastreo.</string>
     <string name="setup_fact_free">Gratuito y de código abierto, creado por un desarrollador independiente. No lo ha creado Apple ni tiene relación con Apple.</string>
     <string name="setup_get_started">Empezar</string>
     <string name="setup_access_title">Contactos y Calendario</string>
-    <string name="setup_access_lede">Skykeep pone tus contactos y calendarios de iCloud en las apps Contactos y Calendario de este teléfono, y envía de vuelta lo que cambies allí. Android te pide que lo permitas.</string>
+    <string name="setup_access_lede">DroiCloud pone tus contactos y calendarios de iCloud en las apps Contactos y Calendario de este teléfono, y envía de vuelta lo que cambies allí. Android te pide que lo permitas.</string>
     <string name="setup_access_not_now">Ahora no: Recordatorios, Notas, Fotos y Drive siguen funcionando, y puedes permitirlo más tarde desde Inicio.</string>
     <string name="setup_all_set">Todo listo</string>
     <string name="setup_bringing_in">Trayendo tu iCloud</string>
     <string name="setup_waiting">En espera</string>
-    <string name="setup_from_now_on">A partir de ahora, Skykeep se sincroniza aproximadamente cada hora, y justo después de cada cambio que hagas. Los recordatorios que venzan pronto te avisarán aquí.</string>
+    <string name="setup_from_now_on">A partir de ahora, DroiCloud se sincroniza aproximadamente cada hora, y justo después de cada cambio que hagas. Los recordatorios que venzan pronto te avisarán aquí.</string>
     <string name="setup_use_phone">Puedes usar el teléfono mientras esto termina.</string>
-    <string name="setup_open_skykeep">Abrir Skykeep</string>
+    <string name="setup_open_skykeep">Abrir DroiCloud</string>
     <string name="setup_continue_background">Continuar en segundo plano</string>
 
     <string name="signin_title">Inicia sesión con tu cuenta de Apple</string>
@@ -76,10 +76,10 @@
     <string name="signin_sign_in">Iniciar sesión</string>
     <string name="signin_forgot">¿Has olvidado la contraseña? (abre la página de Apple)</string>
     <string name="signin_how_title">Qué se hace con tu contraseña</string>
-    <string name="signin_how_body">Skykeep inicia sesión igual que el propio inicio de sesión de Apple (SRP): demuestra tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu contraseña y tus datos solo van a Apple.</string>
-    <string name="signin_not_apple">Skykeep no lo ha creado Apple ni tiene relación con Apple.</string>
+    <string name="signin_how_body">DroiCloud inicia sesión igual que el propio inicio de sesión de Apple (SRP): demuestra tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu contraseña y tus datos solo van a Apple.</string>
+    <string name="signin_not_apple">DroiCloud no lo ha creado Apple ni tiene relación con Apple.</string>
     <string name="signin_code_title">Introduce el código</string>
-    <string name="signin_security_key">Esta cuenta de Apple inicia sesión con una llave de seguridad, que Skykeep aún no puede usar. Inicia sesión en icloud.com en un navegador con tu llave.</string>
+    <string name="signin_security_key">Esta cuenta de Apple inicia sesión con una llave de seguridad, que DroiCloud aún no puede usar. Inicia sesión en icloud.com en un navegador con tu llave.</string>
     <string name="signin_too_many_codes">Apple ha enviado demasiados códigos por ahora. Espera un rato y vuelve a intentarlo.</string>
     <string name="signin_code_texted">Apple ha enviado un código de seis dígitos por SMS al %1$s. Escríbelo aquí.</string>
     <string name="signin_code_devices">Apple ha enviado un código de seis dígitos a tu iPhone, iPad o Mac. Permite allí el inicio de sesión y escribe el código aquí.</string>
@@ -88,14 +88,14 @@
     <string name="signin_send_new_code">Enviar un código nuevo</string>
     <string name="signin_text_code_to">Enviar un código por SMS al %1$s</string>
     <string name="signin_different_account">Usar otra cuenta</string>
-    <string name="signin_engine_fault">Skykeep no ha podido terminar de iniciar sesión. Vuelve a intentarlo.</string>
+    <string name="signin_engine_fault">DroiCloud no ha podido terminar de iniciar sesión. Vuelve a intentarlo.</string>
 
     <string name="main_offline">Sin conexión. Todo lo que hay aquí está en este teléfono, y los cambios que hagas se enviarán cuando vuelvas a estar en línea.</string>
-    <string name="main_allow_access">Permite Contactos y Calendario para que Skykeep pueda añadir tus contactos y calendarios de iCloud a este teléfono.</string>
+    <string name="main_allow_access">Permite Contactos y Calendario para que DroiCloud pueda añadir tus contactos y calendarios de iCloud a este teléfono.</string>
     <plurals name="main_held">
-    <item quantity="one">%1$d cambio te está esperando. Han cambiado más cosas de lo habitual a la vez, así que Skykeep lo ha retenido por seguridad.</item>
-    <item quantity="many">%1$d cambios te están esperando. Han cambiado más cosas de lo habitual a la vez, así que Skykeep los ha retenido por seguridad.</item>
-    <item quantity="other">%1$d cambios te están esperando. Han cambiado más cosas de lo habitual a la vez, así que Skykeep los ha retenido por seguridad.</item>
+    <item quantity="one">%1$d cambio te está esperando. Han cambiado más cosas de lo habitual a la vez, así que DroiCloud lo ha retenido por seguridad.</item>
+    <item quantity="many">%1$d cambios te están esperando. Han cambiado más cosas de lo habitual a la vez, así que DroiCloud los ha retenido por seguridad.</item>
+    <item quantity="other">%1$d cambios te están esperando. Han cambiado más cosas de lo habitual a la vez, así que DroiCloud los ha retenido por seguridad.</item>
     </plurals>
     <string name="main_apply_them">Aplicarlos</string>
     <plurals name="main_not_sent">
@@ -104,19 +104,19 @@
     <item quantity="other">iCloud no ha aceptado %1$d cambios. Se conservan para ti en Ajustes.</item>
     </plurals>
     <string name="main_review">Revisar</string>
-    <string name="main_battery_notice">Skykeep lleva dos días sin sincronizarse. Los teléfonos %1$s pueden pausar las apps que no se abren a menudo. Permite que Skykeep funcione en segundo plano para que todo siga actualizado.</string>
+    <string name="main_battery_notice">DroiCloud lleva dos días sin sincronizarse. Los teléfonos %1$s pueden pausar las apps que no se abren a menudo. Permite que DroiCloud funcione en segundo plano para que todo siga actualizado.</string>
     <string name="main_battery_settings">Ajustes de batería</string>
     <string name="main_how_on">Cómo hacerlo en %1$s</string>
     <string name="main_drive_used">%1$s de %2$s usados</string>
     <string name="main_drive_files_open">Los archivos se abren cuando los necesitas</string>
     <string name="main_drive_files_app">También en la app Archivos</string>
     <string name="main_your_data">Tus datos</string>
-    <string name="main_adp_waiting">Mira tu iPhone, iPad o Mac y aprueba Skykeep. Skykeep sincronizará %1$s en cuanto lo hagas.</string>
+    <string name="main_adp_waiting">Mira tu iPhone, iPad o Mac y aprueba DroiCloud. DroiCloud sincronizará %1$s en cuanto lo hagas.</string>
     <string name="main_adp_web_off">La protección de datos avanzada está activada y “Acceder a los datos de iCloud en la web” está desactivado. Actívalo en los ajustes de iCloud de tu iPhone para sincronizar aquí.</string>
-    <string name="main_icloud_terms">Apple ha actualizado los Términos y condiciones de iCloud. Inicia sesión en icloud.com en un navegador y acéptalos: Skykeep volverá a sincronizarse por sí solo.</string>
-    <string name="main_icloud_repair">Apple necesita un paso más en tu cuenta de Apple. Inicia sesión en icloud.com en un navegador y complétalo: Skykeep volverá a sincronizarse por sí solo.</string>
+    <string name="main_icloud_terms">Apple ha actualizado los Términos y condiciones de iCloud. Inicia sesión en icloud.com en un navegador y acéptalos: DroiCloud volverá a sincronizarse por sí solo.</string>
+    <string name="main_icloud_repair">Apple necesita un paso más en tu cuenta de Apple. Inicia sesión en icloud.com en un navegador y complétalo: DroiCloud volverá a sincronizarse por sí solo.</string>
     <string name="main_adp_not_sent">Apple no ha podido mostrar la solicitud en tus dispositivos. Asegúrate de que tu iPhone tiene la sesión iniciada en iCloud y vuelve a intentarlo.</string>
-    <string name="main_adp_held">La protección de datos avanzada retiene %1$s hasta que apruebes Skykeep en uno de tus dispositivos. Todo lo que hay en este teléfono se queda.</string>
+    <string name="main_adp_held">La protección de datos avanzada retiene %1$s hasta que apruebes DroiCloud en uno de tus dispositivos. Todo lo que hay en este teléfono se queda.</string>
     <string name="main_waiting_for_approval">Esperando aprobación</string>
     <string name="main_approve_on_iphone">Aprobar en tu iPhone</string>
     <string name="main_syncing">Sincronizando</string>
@@ -131,10 +131,10 @@
     <string name="main_paused_detail">Lo que hay en este teléfono se queda, y los cambios que hagas aquí esperan a enviarse.</string>
     <string name="main_paused_detail_last">Lo que hay en este teléfono se queda, y los cambios que hagas aquí esperan a enviarse. Última sincronización: %1$s.</string>
     <string name="main_sign_in_expired">Tu inicio de sesión de Apple ha caducado. No se pierde nada, y los cambios pendientes de enviar se conservan.</string>
-    <string name="main_no_answer">Apple no ha respondido. Skykeep volverá a intentarlo por sí solo.</string>
-    <string name="main_no_answer_last">Apple no ha respondido. Skykeep volverá a intentarlo por sí solo. Última sincronización: %1$s.</string>
-    <string name="main_try_again_own">Skykeep volverá a intentarlo por sí solo.</string>
-    <string name="main_try_again_own_last">Skykeep volverá a intentarlo por sí solo. Última sincronización: %1$s.</string>
+    <string name="main_no_answer">Apple no ha respondido. DroiCloud volverá a intentarlo por sí solo.</string>
+    <string name="main_no_answer_last">Apple no ha respondido. DroiCloud volverá a intentarlo por sí solo. Última sincronización: %1$s.</string>
+    <string name="main_try_again_own">DroiCloud volverá a intentarlo por sí solo.</string>
+    <string name="main_try_again_own_last">DroiCloud volverá a intentarlo por sí solo. Última sincronización: %1$s.</string>
     <plurals name="main_only_here_contacts">
     <item quantity="one">%1$d contacto solo está en este teléfono.</item>
     <item quantity="many">%1$d contactos solo están en este teléfono.</item>
@@ -145,14 +145,14 @@
     <item quantity="many">%1$d eventos solo están en este teléfono.</item>
     <item quantity="other">%1$d eventos solo están en este teléfono.</item>
     </plurals>
-    <string name="main_contacts_lede">Tus contactos de iCloud están en la app Contactos de este teléfono, en Skykeep. Cámbialos allí y el cambio llegará a iCloud y a tus otros dispositivos.</string>
+    <string name="main_contacts_lede">Tus contactos de iCloud están en la app Contactos de este teléfono, en DroiCloud. Cámbialos allí y el cambio llegará a iCloud y a tus otros dispositivos.</string>
     <string name="main_sync_contacts">Sincronizar contactos</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="one">%1$d contacto en este teléfono</item>
     <item quantity="many">%1$d contactos en este teléfono</item>
     <item quantity="other">%1$d contactos en este teléfono</item>
     </plurals>
-    <string name="main_contacts_new_account">Los contactos nuevos que crees pueden ir a otra cuenta. En tu app de contactos, elige Skykeep como la cuenta donde se guardan los contactos nuevos, para que lleguen a iCloud.</string>
+    <string name="main_contacts_new_account">Los contactos nuevos que crees pueden ir a otra cuenta. En tu app de contactos, elige DroiCloud como la cuenta donde se guardan los contactos nuevos, para que lleguen a iCloud.</string>
     <string name="main_open_contacts">Abrir Contactos</string>
     <string name="main_calendar_lede">Tus calendarios de iCloud están en la app Calendario de este teléfono. Los eventos que añadas o cambies allí llegan a iCloud y a tus otros dispositivos.</string>
     <string name="main_sync_calendars">Sincronizar calendarios</string>
@@ -172,8 +172,8 @@
     <string name="main_back_up_existing">Copiar las fotos que ya hay en este teléfono</string>
     <string name="keep_section">Copias en este teléfono</string>
     <string name="keep_photos">Fotos y vídeos</string>
-    <string name="keep_photos_detail">Cada original en Pictures/Skykeep, donde la galería y otras apps lo encuentran.</string>
-    <string name="keep_drive_detail">Cada archivo en Download/Skykeep, en sus carpetas, actualizado cuando cambia en iCloud.</string>
+    <string name="keep_photos_detail">Cada original en Pictures/DroiCloud, donde la galería y otras apps lo encuentran.</string>
+    <string name="keep_drive_detail">Cada archivo en Download/DroiCloud, en sus carpetas, actualizado cuando cambia en iCloud.</string>
     <string name="keep_footer">Las copias se hacen con Wi‑Fi y ocupan espacio en este teléfono. Si eliminas algo en iCloud, su copia se queda aquí; una copia que elimines solo vuelve si desactivas y vuelves a activar esta opción.</string>
     <string name="keep_full">En pausa: este teléfono está casi lleno.</string>
     <plurals name="keep_photos_progress">
@@ -197,7 +197,7 @@
     <string name="main_once_a_day">Aproximadamente una vez al día</string>
     <string name="main_sync_footer">Android elige el momento exacto para ahorrar batería. Un cambio hecho en este teléfono se envía al instante, sea cual sea este ajuste.</string>
     <string name="main_section_privacy">Privacidad</string>
-    <string name="main_privacy_body">Skykeep solo se comunica con Apple, y con GitHub aproximadamente una vez al día para ver si hay una versión más reciente de Skykeep (no se envía nada sobre ti). Sin cuenta de Skykeep, sin anuncios, sin estadísticas, sin informes de fallos. Inicia sesión igual que el propio inicio de sesión de Apple (SRP), demostrando tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu biblioteca se guarda en el almacenamiento propio de esta app en este teléfono.</string>
+    <string name="main_privacy_body">DroiCloud solo se comunica con Apple, y con GitHub aproximadamente una vez al día para ver si hay una versión más reciente de DroiCloud (no se envía nada sobre ti). Sin cuenta de DroiCloud, sin anuncios, sin estadísticas, sin informes de fallos. Inicia sesión igual que el propio inicio de sesión de Apple (SRP), demostrando tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu biblioteca se guarda en el almacenamiento propio de esta app en este teléfono.</string>
     <string name="main_section_about">Acerca de</string>
     <string name="main_about_body">Gratuito y de código abierto (GPL-3.0), creado por un desarrollador independiente. No lo ha creado Apple ni tiene relación con Apple. iCloud, iPhone y Apple son marcas comerciales de Apple Inc.</string>
     <string name="main_source_code">Código fuente en GitHub</string>
@@ -220,7 +220,7 @@
 
     <string name="licences_title">Licencias de código abierto</string>
     <string name="licences_short">Licencias</string>
-    <string name="licences_lede">Skykeep es software libre con licencia GPL-3.0. Se basa en el trabajo que aparece a continuación, cada uno con su propia licencia.</string>
+    <string name="licences_lede">DroiCloud es software libre con licencia GPL-3.0. Se basa en el trabajo que aparece a continuación, cada uno con su propia licencia.</string>
     <string name="licences_engine">Motor: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
     <string name="licences_font">Tipo de letra: %1$s</string>
@@ -442,17 +442,17 @@
     <string name="share_where">Las fotos y vídeos van a Fotos de tu iPhone; los demás archivos, a Archivos, en iCloud Drive › “%1$s”.</string>
     <string name="share_send">Enviar</string>
     <string name="share_getting_ready">Preparando</string>
-    <string name="share_signed_out">Abre Skykeep e inicia sesión primero, y luego vuelve a compartir.</string>
+    <string name="share_signed_out">Abre DroiCloud e inicia sesión primero, y luego vuelve a compartir.</string>
     <string name="share_nothing">No se ha podido leer nada de aquí para enviarlo.</string>
-    <string name="share_reason_sign_in">Inicia sesión en Skykeep y vuelve a intentarlo.</string>
+    <string name="share_reason_sign_in">Inicia sesión en DroiCloud y vuelve a intentarlo.</string>
     <string name="share_reason_not_uploaded">no se ha podido subir</string>
     <string name="share_reason_not_sent">no se ha podido enviar</string>
     <string name="share_nothing_uploaded">No se ha subido nada</string>
-    <string name="share_nothing_uploaded_detail">Inicia sesión en Skykeep y vuelve a intentarlo en Fotos.</string>
+    <string name="share_nothing_uploaded_detail">Inicia sesión en DroiCloud y vuelve a intentarlo en Fotos.</string>
     <string name="share_nothing_sent">No se ha enviado nada</string>
-    <string name="share_nothing_sent_detail">Vuelve a iniciar sesión en Skykeep y comparte de nuevo.</string>
+    <string name="share_nothing_sent_detail">Vuelve a iniciar sesión en DroiCloud y comparte de nuevo.</string>
     <string name="share_uploaded">Subido a Fotos en iCloud</string>
-    <string name="share_some_not_uploaded_detail">Abre Fotos en Skykeep para ver el motivo o volver a intentarlo.</string>
+    <string name="share_some_not_uploaded_detail">Abre Fotos en DroiCloud para ver el motivo o volver a intentarlo.</string>
     <string name="share_sent">Enviado a tu iPhone</string>
     <string name="share_nothing_could_be_sent">No se ha podido enviar nada</string>
     <string name="share_where_then_reason">%1$s. %2$s</string>
@@ -500,16 +500,16 @@
 
     <string name="update_check">Buscar actualizaciones</string>
     <string name="update_checking">Buscando actualizaciones…</string>
-    <string name="update_up_to_date">Skykeep está actualizado.</string>
-    <string name="update_available">Skykeep %1$s está disponible. Tienes la versión %2$s.</string>
-    <string name="update_available_older">Skykeep %1$s está disponible. Tienes una versión anterior.</string>
+    <string name="update_up_to_date">DroiCloud está actualizado.</string>
+    <string name="update_available">DroiCloud %1$s está disponible. Tienes la versión %2$s.</string>
+    <string name="update_available_older">DroiCloud %1$s está disponible. Tienes una versión anterior.</string>
     <string name="update_mobile_data_title">¿Descargar con datos móviles?</string>
-    <string name="update_mobile_data_text">Skykeep %1$s ocupa %2$s. No estás conectado a una red Wi-Fi, así que puede consumir datos de tu tarifa.</string>
+    <string name="update_mobile_data_text">DroiCloud %1$s ocupa %2$s. No estás conectado a una red Wi-Fi, así que puede consumir datos de tu tarifa.</string>
     <string name="update_download">Descargar</string>
-    <string name="update_needs_permission">Para actualizar, permite que Skykeep instale apps en los ajustes de Android. Android te seguirá preguntando antes de cada instalación.</string>
-    <string name="update_downloading">Descargando Skykeep %1$s: %2$s de %3$s.</string>
-    <string name="update_installing">Confirma en el cuadro de diálogo de Android. Después, Skykeep se abrirá en la versión %1$s, con todo como lo dejaste.</string>
-    <string name="update_confirm">Skykeep %1$s se ha descargado y comprobado, y está listo para instalarse.</string>
+    <string name="update_needs_permission">Para actualizar, permite que DroiCloud instale apps en los ajustes de Android. Android te seguirá preguntando antes de cada instalación.</string>
+    <string name="update_downloading">Descargando DroiCloud %1$s: %2$s de %3$s.</string>
+    <string name="update_installing">Confirma en el cuadro de diálogo de Android. Después, DroiCloud se abrirá en la versión %1$s, con todo como lo dejaste.</string>
+    <string name="update_confirm">DroiCloud %1$s se ha descargado y comprobado, y está listo para instalarse.</string>
     <string name="update_update">Actualizar</string>
     <string name="update_open_settings">Abrir Ajustes</string>
     <string name="update_install">Instalar</string>
@@ -517,15 +517,15 @@
     <string name="update_failed_no_apk">La última versión aún no tiene app de Android. Vuelve a intentarlo más tarde.</string>
     <string name="update_failed_unreachable">No se ha podido conectar con GitHub para buscar actualizaciones. Comprueba tu conexión y vuelve a intentarlo.</string>
     <string name="update_failed_download">La descarga no ha terminado. Comprueba tu conexión y vuelve a intentarlo.</string>
-    <string name="update_failed_checksums">Las sumas de comprobación de esta versión no coinciden, así que Skykeep no la instalará. Vuelve a intentarlo más tarde.</string>
+    <string name="update_failed_checksums">Las sumas de comprobación de esta versión no coinciden, así que DroiCloud no la instalará. Vuelve a intentarlo más tarde.</string>
     <string name="update_failed_damaged">La descarga se ha dañado por el camino, así que no se ha instalado. Vuelve a intentarlo.</string>
     <string name="update_failed_save">No se ha podido guardar la actualización en este teléfono. Libera espacio y vuelve a intentarlo.</string>
     <string name="update_failed_start">Android no ha podido empezar a instalar la actualización. Vuelve a intentarlo.</string>
     <string name="update_failed_space">No hay espacio suficiente en este teléfono para la actualización. Libera espacio y vuelve a intentarlo.</string>
-    <string name="update_failed_conflict">Android no ha podido instalar la actualización sobre esta copia de Skykeep.</string>
+    <string name="update_failed_conflict">Android no ha podido instalar la actualización sobre esta copia de DroiCloud.</string>
     <string name="update_failed_install">Android no ha instalado la actualización.</string>
     <string name="update_failed_unreadable">La descarga no es una app que Android pueda leer, así que no se ha instalado.</string>
-    <string name="update_failed_test_build">Esta copia de Skykeep es una versión de prueba. Instala la actualización desde GitHub.</string>
+    <string name="update_failed_test_build">Esta copia de DroiCloud es una versión de prueba. Instala la actualización desde GitHub.</string>
     <string name="update_failed_version">La descarga no es la versión que indica la publicación, así que no se ha instalado.</string>
 
     <!-- Widgets, sync, alerts and backup -->
@@ -538,7 +538,7 @@
     <string name="widget_untitled_reminder">Nuevo recordatorio</string>
     <string name="widget_new_reminder_title">Nuevo recordatorio</string>
     <string name="widget_add_reminder">Añadir recordatorio</string>
-    <string name="widget_reminders_signed_out">Inicia sesión en Skykeep para ver tus recordatorios de iCloud.</string>
+    <string name="widget_reminders_signed_out">Inicia sesión en DroiCloud para ver tus recordatorios de iCloud.</string>
     <string name="widget_nothing_due_today">Nada para hoy</string>
     <string name="widget_no_reminders">Sin recordatorios</string>
     <string name="widget_tap_plus">Toca + para añadir uno.</string>
@@ -549,8 +549,8 @@
     </plurals>
     <string name="widget_complete_reminder">Completar %1$s</string>
     <string name="widget_due_repeats">%1$s · Se repite</string>
-    <string name="widget_open_skykeep">Abrir Skykeep</string>
-    <string name="widget_sign_in_title">Iniciar sesión en Skykeep</string>
+    <string name="widget_open_skykeep">Abrir DroiCloud</string>
+    <string name="widget_sign_in_title">Iniciar sesión en DroiCloud</string>
     <string name="widget_sign_in_for_reminders">Inicia sesión para ver tus recordatorios</string>
     <plurals name="widget_open_count">
     <item quantity="one">%1$d pendiente</item>
@@ -565,7 +565,7 @@
     <string name="widget_new_event">Nuevo evento</string>
     <string name="widget_agenda_signed_out">Tus eventos de iCloud sincronizados aparecerán aquí.</string>
     <string name="widget_calendar_access_title">Se necesita acceso al calendario</string>
-    <string name="widget_calendar_access_text">Permite Calendario en Skykeep para que tus eventos se muestren aquí.</string>
+    <string name="widget_calendar_access_text">Permite Calendario en DroiCloud para que tus eventos se muestren aquí.</string>
     <string name="widget_no_upcoming">No hay próximos eventos</string>
     <string name="widget_nothing_scheduled">Nada programado en los próximos 7 días.</string>
     <string name="widget_choose_list">Elegir lista de recordatorios</string>
@@ -573,9 +573,9 @@
     <string name="widget_my_lists">Mis listas</string>
     <string name="widget_save_failed">No se ha podido guardar el recordatorio.</string>
     <string name="widget_loading_lists">Cargando listas…</string>
-    <string name="widget_quick_signed_out">Abre Skykeep e inicia sesión en tu cuenta de iCloud antes de añadir recordatorios desde un widget.</string>
+    <string name="widget_quick_signed_out">Abre DroiCloud e inicia sesión en tu cuenta de iCloud antes de añadir recordatorios desde un widget.</string>
     <string name="widget_no_lists">Aún no hay listas de recordatorios</string>
-    <string name="widget_no_lists_text">Abre Skykeep una vez para terminar de sincronizar tus listas de recordatorios de iCloud.</string>
+    <string name="widget_no_lists_text">Abre DroiCloud una vez para terminar de sincronizar tus listas de recordatorios de iCloud.</string>
     <string name="widget_hide_notes">Ocultar notas</string>
     <string name="widget_add_notes">Añadir notas</string>
     <string name="widget_title_placeholder">¿Qué quieres recordar?</string>
@@ -603,12 +603,12 @@
     <string name="widget_preview_open_summary">Todo · 8 pendientes</string>
 
     <string name="sync_channel_syncing">Sincronización</string>
-    <string name="sync_channel_syncing_description">Se muestra mientras Skykeep se sincroniza con iCloud, solo cuando Android lo pide</string>
+    <string name="sync_channel_syncing_description">Se muestra mientras DroiCloud se sincroniza con iCloud, solo cuando Android lo pide</string>
     <string name="sync_channel_transfers">Subidas y descargas</string>
     <string name="sync_channel_transfers_description">Los archivos enviados a tu iPhone y cómo ha ido</string>
     <string name="sync_channel_account">Tu cuenta</string>
-    <string name="sync_channel_account_description">Cuando Skykeep necesita que vuelvas a iniciar sesión para seguir sincronizando</string>
-    <string name="sync_signed_out_title">Vuelve a iniciar sesión en Skykeep para seguir sincronizando</string>
+    <string name="sync_channel_account_description">Cuando DroiCloud necesita que vuelvas a iniciar sesión para seguir sincronizando</string>
+    <string name="sync_signed_out_title">Vuelve a iniciar sesión en DroiCloud para seguir sincronizando</string>
     <string name="sync_signed_out_text">Todo lo que hay en este teléfono sigue aquí.</string>
     <string name="sync_foreground">Sincronizando con iCloud</string>
     <string name="alert_channel_description">Tus recordatorios de iCloud, en el momento en que vencen</string>
@@ -703,16 +703,16 @@
     <string name="sync_event_repeat_refused">%1$s Cambia su repetición por una que iCloud pueda conservar y se enviará.</string>
     <string name="sync_event_not_icloud">El calendario de este evento no es un calendario de iCloud.</string>
     <string name="signout_calendar_copy">%1$s (copia)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+    <!-- The launcher entries' names (AndroidManifest.xml): with DroiCloud first, as on the desktop,
          so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">Skykeep Notas</string>
-    <string name="launcher_reminders">Skykeep Recordatorios</string>
-    <string name="launcher_photos">Skykeep Fotos</string>
-    <string name="launcher_drive">Skykeep Drive</string>
+    <string name="launcher_notes">DroiCloud Notas</string>
+    <string name="launcher_reminders">DroiCloud Recordatorios</string>
+    <string name="launcher_photos">DroiCloud Fotos</string>
+    <string name="launcher_drive">DroiCloud Drive</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Informar de un problema</string>
-    <string name="report_area">Parte de Skykeep</string>
+    <string name="report_area">Parte de DroiCloud</string>
     <string name="report_area_notes">Notas</string>
     <string name="report_area_reminders">Recordatorios</string>
     <string name="report_area_calendar">Calendario</string>
@@ -727,7 +727,7 @@
     <string name="report_summary">Qué ha pasado</string>
     <string name="report_summary_placeholder">En una frase</string>
     <string name="report_record_title">Grabar mientras reproduces el problema</string>
-    <string name="report_record_hint">Skykeep anota lo que pregunta a iCloud y lo que recibe, nunca tus datos, durante un máximo de 30 minutos.</string>
+    <string name="report_record_hint">DroiCloud anota lo que pregunta a iCloud y lo que recibe, nunca tus datos, durante un máximo de 30 minutos.</string>
     <string name="report_record">Grabar</string>
     <string name="report_recording">Grabando para el informe</string>
     <string name="report_stop">Detener</string>
@@ -746,4 +746,26 @@
         <item quantity="many">Quedan %1$d minutos</item>
         <item quantity="other">Quedan %1$d minutos</item>
     </plurals>
+
+    <string name="launcher_icloud_photos">Fotos de iCloud</string>
+    <string name="photos_adjust">Ajustar</string>
+    <string name="photos_all">Todo</string>
+    <string name="photos_days">Días</string>
+    <string name="photos_filter">Filtrar</string>
+    <string name="photos_info">Información</string>
+    <string name="photos_info_cam_front">Cámara frontal</string>
+    <string name="photos_info_cam_main">Cámara principal</string>
+    <string name="photos_info_cam_tele">Cámara teleobjetivo</string>
+    <string name="photos_info_cam_ultra">Cámara ultra gran angular</string>
+    <string name="photos_info_no_place">Sin ubicación</string>
+    <string name="photos_info_portrait">Retrato</string>
+    <string name="photos_live">Live</string>
+    <string name="photos_months">Meses</string>
+    <string name="photos_more">Más opciones</string>
+    <string name="photos_newest_bottom">Fotos más recientes abajo</string>
+    <string name="photos_search_hint">Busca por nombre, descripción, palabra clave, año o mes</string>
+    <string name="photos_search_hint_short">Buscar fotos</string>
+    <string name="photos_search_none">No se encontraron fotos</string>
+    <string name="photos_search_soon">La búsqueda aún no está disponible</string>
+    <string name="photos_years">Años</string>
 </resources>

@@ -1,4 +1,4 @@
-# Skykeep for Android
+# DroiCloud for Android
 
 A Compose app on the same Rust engine as the desktop, reached through `crates/quince-mobile`
 and UniFFI. Setup (JDK 17, SDK 37, the pinned NDK, `cargo-ndk`, `cargo-about`) is in
