@@ -33,8 +33,8 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  # DroiCloud: a tag no longer starts this all-platform pipeline (it needs Windows, Linux and
+  # store keys this fork doesn't have). A tag starts android-release.yml instead.
   # A dry run from a branch: everything built and started, nothing published. A tag can never
   # be moved or deleted, so the whole path is proven here before the next one is pushed.
   workflow_dispatch:
@@ -192,7 +192,7 @@ jobs:
           copy '*.aarch64.rpm' Skykeep-linux-aarch64.rpm
           copy '*.AppImage' Skykeep-linux-x86_64.AppImage
           copy '*.flatpak' Skykeep-linux-x86_64.flatpak
-          copy '*-android.apk' Skykeep-android.apk
+          copy '*-android.apk' DroiCloud-android.apk
           (cd "$out" && sha256sum Skykeep-* > SHA256SUMS-unversioned.txt && cat SHA256SUMS-unversioned.txt)
       # The bundle under the release's own name, with a checksum list of its own, so it sits
       # beside the .deb, .rpm and AppImage of the same version.
@@ -238,7 +238,7 @@ jobs:
           apk=$(find dist -type f -name '*-android.apk' | head -n1)
           android() {
             fingerprint=$(keytool -printcert -jarfile "$apk" | awk '/SHA256:/ {print $2; exit}')
-            printf '\n## Android\n\nDownload **Skykeep-android.apk** below (Android 10 or newer, 64-bit ARM). Its signing certificate'"'"'s SHA-256 fingerprint:\n\n```\n%s\n```\n' "$fingerprint"
+            printf '\n## Android\n\nDownload **DroiCloud-android.apk** below (Android 10 or newer, 64-bit ARM). Its signing certificate'"'"'s SHA-256 fingerprint:\n\n```\n%s\n```\n' "$fingerprint"
           }
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
@@ -308,10 +308,10 @@ jobs:
           for f in latest.json SHA256SUMS-android.txt SHA256SUMS-appimage.txt SHA256SUMS-flatpak.txt \
             SHA256SUMS-linux-arm64.txt SHA256SUMS-linux.txt SHA256SUMS-unversioned.txt SHA256SUMS-windows.txt \
             SHA256SUMS-windows-arm64.txt "Skykeep_${v}_arm64-setup.exe" "Skykeep_${v}_arm64-setup.exe.sig" \
-            "Skykeep-$v-1.aarch64.rpm" "Skykeep-$v-1.x86_64.rpm" "Skykeep-$v-android.apk" "Skykeep-$v-x86_64.flatpak" \
+            "Skykeep-$v-1.aarch64.rpm" "Skykeep-$v-1.x86_64.rpm" "DroiCloud-$v-android.apk" "Skykeep-$v-x86_64.flatpak" \
             "Skykeep_${v}_amd64.AppImage" "Skykeep_${v}_amd64.AppImage.sig" "Skykeep_${v}_amd64.deb" "Skykeep_${v}_arm64.deb" \
             "Skykeep_${v}_x64-setup.exe" "Skykeep_${v}_x64-setup.exe.sig" "Skykeep_${v}_x64_en-US.msi" "Skykeep_${v}_x64_en-US.msi.sig" \
-            Skykeep-android.apk Skykeep-linux-aarch64.rpm Skykeep-linux-amd64.deb Skykeep-linux-arm64.deb \
+            DroiCloud-android.apk Skykeep-linux-aarch64.rpm Skykeep-linux-amd64.deb Skykeep-linux-arm64.deb \
             Skykeep-linux-x86_64.AppImage Skykeep-linux-x86_64.flatpak Skykeep-linux-x86_64.rpm \
             Skykeep-windows-x64-setup.exe Skykeep-windows-x64.msi Skykeep-windows-arm64-setup.exe; do
             [ -s "$f" ] || fail "the draft lacks $f"
@@ -335,8 +335,8 @@ jobs:
             or (.rollout | type == "number" and . >= 0 and . <= 100)' latest.json >/dev/null \
             || fail "latest.json's rollout ($(jq -c .rollout latest.json)) is not one the updater reads"
           # The APK, signed with Skykeep's own key (both names, byte for byte the same file).
-          cmp -s "Skykeep-$v-android.apk" Skykeep-android.apk || fail "the two APKs differ"
-          got=$(keytool -printcert -jarfile Skykeep-android.apk | awk '/SHA256:/ {print $2; exit}')
+          cmp -s "DroiCloud-$v-android.apk" DroiCloud-android.apk || fail "the two APKs differ"
+          got=$(keytool -printcert -jarfile DroiCloud-android.apk | awk '/SHA256:/ {print $2; exit}')
           [ "$got" = "$APK_CERT" ] || fail "the APK is signed with $got, not Skykeep's key"
           # The page's notes are the tag's, never GitHub's generated list.
           body=$(gh release view "$GITHUB_REF_NAME" --repo "$REPO" --json body -q .body)

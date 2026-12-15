@@ -1,0 +1,165 @@
+# DroiCloud for Android: one tag, one signed APK, one published release.
+#
+#   git tag v0.2.2 && git push origin v0.2.2
+#
+# The release is what the app's own update check reads (releases/latest): the APK named with
+# the version, the same file without it, and the checksum list the app verifies a download
+# against. Nothing here builds Windows or Linux; release.yml (the original all-platform
+# pipeline) no longer starts from a tag in this repository.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE            the release keystore (.p12), base64
+#   ANDROID_KEYSTORE_PASSWORD   its password (the key has the same one)
+#
+# A run by hand (Run workflow) builds and signs but publishes nothing, so the whole path can be
+# proven before a tag is pushed: the signed APK is in the run's artifacts.
+name: Android release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TOOLS: "37.0.0"
+
+# One release at a time; a second tag waits instead of racing the first.
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  # The release build, unsigned: nothing it runs (Gradle, build.rs files, proc macros) can read the key.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-about@0.9.3
+      - name: The release build, unsigned
+        working-directory: android
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ./gradlew --no-daemon assembleRelease
+      - name: Its version is the release's
+        id: version
+        run: |
+          # The version the app was built from; on a tag, also the tag's.
+          want=$(jq -r .version src-tauri/tauri.conf.json)
+          if [[ "$GITHUB_REF" == refs/tags/v* && "v$want" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME, but tauri.conf.json says $want"; exit 1
+          fi
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          [ -x "$tools/aapt2" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$BUILD_TOOLS" >/dev/null
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          got=$("$tools/aapt2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1)
+          if [ "$got" != "$want" ]; then echo "::error::the app says '$got', the release is $want"; exit 1; fi
+          pkg=$("$tools/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n1)
+          if [ "$pkg" != "io.github.jecozh.droicloud" ]; then echo "::error::the app id is '$pkg'"; exit 1; fi
+          echo "version=$got" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  # Signed with Android's own tools from the runner's SDK, in a job that installs and runs
+  # nothing of the repository's: only the finished APK and the key meet here.
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned
+          path: unsigned
+      - name: Signed, and checked
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -o pipefail
+          [ -n "$KEYSTORE" ] && [ -n "$KS_PW" ] || { echo "::error::set the secrets ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)"; exit 1; }
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          [ -x "$tools/aapt2" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$BUILD_TOOLS" >/dev/null
+          key="$RUNNER_TEMP/release.p12"
+          ( umask 077; printf '%s' "$KEYSTORE" | base64 -d > "$key" ) || { echo "::error::ANDROID_KEYSTORE is not base64"; exit 1; }
+          [ -s "$key" ] || { echo "::error::ANDROID_KEYSTORE is empty"; exit 1; }
+          mkdir -p android
+          out="android/DroiCloud-${VERSION}-android.apk"
+          # Aligned already by the build (16 KB pages for the engine's libraries); checked, not redone.
+          if ! "$tools/zipalign" -c -v -P 16 4 unsigned/app-release-unsigned.apk > "$RUNNER_TEMP/align.txt"; then
+            grep -v "(OK" "$RUNNER_TEMP/align.txt" | tail -n 20
+            echo "::error::the APK is not aligned"; exit 1
+          fi
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:KS_PW --ks-key-alias droicloud --out "$out" unsigned/app-release-unsigned.apk \
+            || { rm -f "$key"; echo "::error::apksigner could not sign with the key"; exit 1; }
+          rm -f "$key"
+          "$tools/apksigner" verify --print-certs "$out" > "$RUNNER_TEMP/certs.txt" || { echo "::error::the signed APK does not verify"; exit 1; }
+          # Signed by this project's own key and no other: its certificate's SHA-256.
+          want=771f8119303d9046974e700a30c017a84c2357e470504ab04b4966a727287256
+          grep -E "certificate (DN|SHA-256 digest):" "$RUNNER_TEMP/certs.txt"
+          got=$(sed -n 's/.*certificate SHA-256 digest: \([0-9a-f]*\).*/\1/p' "$RUNNER_TEMP/certs.txt" | sort -u)
+          [ "$got" = "$want" ] || { cat "$RUNNER_TEMP/certs.txt"; echo "::error::signed by '$got', not DroiCloud's key"; exit 1; }
+          # The same bytes without the version, which is what a "latest" download link points at.
+          cp "$out" android/DroiCloud-android.apk
+          (cd android && sha256sum "DroiCloud-${VERSION}-android.apk" DroiCloud-android.apk > SHA256SUMS-android.txt && cat SHA256SUMS-android.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: android/
+          if-no-files-found: error
+
+  # Only a pushed tag publishes. The release is made public in one step with all three files,
+  # so the app's update check never sees an APK without its checksum list.
+  publish:
+    needs: [build, sign]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android
+          path: android
+      - name: Published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd android
+          # The checksums must name exactly the files that are about to be attached.
+          sha256sum -c SHA256SUMS-android.txt
+          fp=$(keytool -printcert -jarfile "DroiCloud-${VERSION}-android.apk" | awk '/SHA256:/ {print $2; exit}')
+          {
+            echo "DroiCloud ${VERSION} for Android (Android 10 or newer, 64-bit ARM)."
+            echo
+            echo "Signing certificate SHA-256:"
+            echo
+            echo '```'
+            echo "$fp"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "DroiCloud ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag \
+            "DroiCloud-${VERSION}-android.apk" DroiCloud-android.apk SHA256SUMS-android.txt

@@ -333,13 +333,13 @@ jobs:
           ( umask 077; printf '%s' "$KEYSTORE" | base64 -d > "$key" ) || { echo "::error::ANDROID_KEYSTORE is not base64"; exit 1; }
           [ -s "$key" ] || { echo "::error::ANDROID_KEYSTORE is empty"; exit 1; }
           mkdir -p android
-          out="android/Skykeep-${VERSION}-android.apk"
+          out="android/DroiCloud-${VERSION}-android.apk"
           # Aligned already by the build (16 KB pages for the engine's libraries); checked, not redone.
           if ! "$tools/zipalign" -c -v -P 16 4 unsigned/app-release-unsigned.apk > "$RUNNER_TEMP/align.txt"; then
             grep -v "(OK" "$RUNNER_TEMP/align.txt" | tail -n 20
             echo "::error::the APK is not aligned"; exit 1
           fi
-          "$tools/apksigner" sign --ks "$key" --ks-pass env:KS_PW --ks-key-alias skykeep --out "$out" unsigned/app-release-unsigned.apk \
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:KS_PW --ks-key-alias droicloud --out "$out" unsigned/app-release-unsigned.apk \
             || { rm -f "$key"; echo "::error::apksigner could not sign with the key"; exit 1; }
           rm -f "$key"
           "$tools/apksigner" verify --print-certs "$out" > "$RUNNER_TEMP/certs.txt" || { echo "::error::the signed APK does not verify"; exit 1; }
