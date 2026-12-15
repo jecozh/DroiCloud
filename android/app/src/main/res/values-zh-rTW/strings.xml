@@ -663,4 +663,10 @@
         <item quantity="one">還剩 1 分鐘</item>
         <item quantity="other">還剩 %1$d 分鐘</item>
     </plurals>
+    <string name="photos_info_no_place">沒有位置資訊</string>
+    <string name="photos_info_portrait">人像</string>
+    <string name="photos_info_cam_main">主相機</string>
+    <string name="photos_info_cam_ultra">超廣角相機</string>
+    <string name="photos_info_cam_tele">長焦相機</string>
+    <string name="photos_info_cam_front">前置相機</string>
 </resources>

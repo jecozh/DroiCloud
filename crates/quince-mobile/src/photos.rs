@@ -133,6 +133,16 @@ pub struct PItem {
     /// In a shared album: looked at and saved only, never changed from here (Apple's web
     /// service lets an album's photos be read, not marked).
     pub shared: bool,
+    /// Where it was taken, in degrees, when Apple has it.
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    /// The original's type, as a UTI (`public.heic`, `public.jpeg` …).
+    pub uti: Option<String>,
+    /// Its title and caption, as typed in Photos' Info.
+    pub title: Option<String>,
+    pub caption: Option<String>,
+    /// A Portrait photo (shot with depth).
+    pub portrait: bool,
 }
 
 /// An album.
@@ -382,6 +392,13 @@ impl Account {
             filename: p.filename,
             size: p.size,
             favorite: p.favorite,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            uti: p.uti,
+            title: p.title,
+            caption: p.caption,
+            // Apple's customRenderedValue 8 marks a Portrait.
+            portrait: p.rendered == 8,
         }))
     }
 

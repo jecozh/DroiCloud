@@ -674,4 +674,10 @@
         <item quantity="one">还剩 1 分钟</item>
         <item quantity="other">还剩 %1$d 分钟</item>
     </plurals>
+    <string name="photos_info_no_place">没有位置信息</string>
+    <string name="photos_info_portrait">人像</string>
+    <string name="photos_info_cam_main">主摄像头</string>
+    <string name="photos_info_cam_ultra">超广角摄像头</string>
+    <string name="photos_info_cam_tele">长焦摄像头</string>
+    <string name="photos_info_cam_front">前置摄像头</string>
 </resources>

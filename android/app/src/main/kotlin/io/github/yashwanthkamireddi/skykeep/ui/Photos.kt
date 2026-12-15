@@ -124,6 +124,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale as drawScale
 import androidx.compose.ui.geometry.Offset
@@ -938,6 +941,12 @@ internal fun PhotosPage(
  */
 private class PhotoDismiss(val onDelta: (Offset) -> Unit, val onEnd: (Float) -> Unit)
 
+/**
+ * Swipe up / down on the photo to open / shut the Info view: the page reports each vertical delta
+ * and the release velocity; `open` says which way a swipe means.
+ */
+private class InfoDrag(val open: () -> Boolean, val onStart: () -> Unit, val onDelta: (Float) -> Unit, val onEnd: (Float) -> Unit)
+
 /** How far down (fraction of screen height) a swipe must go to close; buttons fade over it. */
 private const val DISMISS_FRACTION = 0.04f
 
@@ -1616,28 +1625,87 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
   var bars by remember { mutableStateOf(true) }
   // Whether the current Live photo's clip is on screen, reported by its page (hides the badge).
   var livePlaying by remember { mutableStateOf(false) }
+  // The Info view, as the iPhone has it: the photo slides up and its details show below it.
+  // `infoP` runs 0 (closed) .. 1 (open); a swipe up on the photo drags it open with the finger, a
+  // swipe down drags it shut, and the "i" button opens or shuts it.
+  var infoP by remember { mutableFloatStateOf(0f) }
+  // How far the photo rises when Info is open, in pixels (set from the photo's fitted height).
+  var infoShift by remember { mutableFloatStateOf(1f) }
+  val settleJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+  fun animateInfo(to: Float) {
+    settleJob[0]?.cancel()
+    settleJob[0] = scope.launch {
+      Animatable(infoP).animateTo(to, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f)) { infoP = value }
+    }
+  }
+  val info = infoP > 0.5f
+  // Where the current Info swipe began (0 closed, 1 open), and the screen height for its 4% rule.
+  val infoStart = remember { floatArrayOf(0f) }
+  val screenH = remember { floatArrayOf(0f) }
+  val infoDrag = remember {
+    InfoDrag(
+      open = { infoP > 0.5f },
+      onStart = { settleJob[0]?.cancel(); infoStart[0] = if (infoP > 0.5f) 1f else 0f },
+      onDelta = { dy -> settleJob[0]?.cancel(); infoP = (infoP - dy / infoShift).coerceIn(0f, 1f) },
+      onEnd = { vy ->
+        // Like the swipe-down close: moving 4% of the screen (or a quick flick) is enough.
+        val moved = kotlin.math.abs(infoP - infoStart[0]) * infoShift
+        val far = screenH[0] > 0f && moved > screenH[0] * DISMISS_FRACTION
+        val opening = infoStart[0] < 0.5f
+        val toOpen = if (opening) far || vy < -600f else !(far || vy > 600f)
+        animateInfo(if (toOpen) 1f else 0f)
+      },
+    )
+  }
+  // Back closes the Info view first, as on the iPhone; registered after the close handler so it wins.
+  BackHandler(enabled = info) { animateInfo(0f) }
   // Report the photo on screen so the overlay can shrink back to the right thumbnail.
   LaunchedEffect(pager.currentPage) { onPage(pager.currentPage) }
-  Box(Modifier.fillMaxSize().background(Color.Black)) {
+  var viewW by remember { mutableIntStateOf(0) }
+  var viewH by remember { mutableIntStateOf(0) }
+  Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { viewW = it.width; viewH = it.height }) {
+    // Where the current photo's fitted picture ends, and how far it must rise so its foot sits at
+    // 40% of the screen with Info open (a tall photo rises further, its top leaving the screen).
+    val curId = idx.ids[pager.currentPage]
+    val aspect = thumbs.get(curId)?.let { if (it.height > 0) it.width.toFloat() / it.height else null } ?: 0.75f
+    val fitH = if (viewW > 0) minOf(viewH.toFloat(), viewW / aspect) else 0f
+    val photoBottom = (viewH + fitH) / 2f
+    val shift = (photoBottom - viewH * 0.40f).coerceAtLeast(1f)
+    SideEffect { infoShift = shift; screenH[0] = viewH.toFloat() }
     // Newest-on-the-right, to match the filmstrip: page 0 (newest, taken_at DESC) renders at the
     // right end, and swiping right-to-left walks back in time.
     HorizontalPager(
       pager, key = { idx.ids[it] }, beyondViewportPageCount = 1, reverseLayout = true,
       // Swipe-down moves only the photo: it follows the finger and shrinks a little.
+      // With Info open the photo rises to make room for its details below.
       modifier = Modifier.fillMaxSize().graphicsLayer {
-        val d = photoDrag ?: return@graphicsLayer
-        val o = d.offset(); val s = d.scale()
-        translationX = o.x; translationY = o.y; scaleX = s; scaleY = s
+        val d = photoDrag
+        val o = d?.offset() ?: Offset.Zero
+        val s = d?.scale() ?: 1f
+        translationX = o.x; translationY = o.y - infoP * infoShift; scaleX = s; scaleY = s
       },
     ) { page ->
-      Page(engine, idx.ids[page], kind = idx.marks[page].toInt() and 3, current = pager.currentPage == page, onPlaying = { livePlaying = it }) { bars = !bars }
+      Page(engine, idx.ids[page], kind = idx.marks[page].toInt() and 3, current = pager.currentPage == page, onPlaying = { livePlaying = it }, infoDrag = infoDrag) { bars = !bars }
+    }
+    // The details, below the risen photo; they rise with it and fade in.
+    if (infoP > 0f && viewH > 0) {
+      val density = LocalDensity.current
+      val top = photoBottom - shift * infoP + with(density) { 12.dp.toPx() }
+      PhotoInfo(
+        engine, curId, idx.taken[pager.currentPage],
+        Modifier.fillMaxWidth()
+          .offset { IntOffset(0, top.roundToInt()) }
+          .height(with(density) { (viewH - top).coerceAtLeast(0f).toDp() })
+          .graphicsLayer { alpha = infoP * (photoDrag?.bars?.invoke() ?: 1f) },
+        infoDrag = infoDrag,
+      )
     }
     // The current Live photo's "LIVE" badge: fixed on screen (it does not ride the photo during a
     // swipe-down), fading with the drag like the buttons, and fading out while the clip plays.
     val currentLive = (idx.marks.getOrNull(pager.currentPage)?.toInt()?.and(3)) == 2
     AnimatedVisibility(
       currentLive && !livePlaying, enter = fadeIn(), exit = fadeOut(),
-      modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = photoDrag?.bars?.invoke() ?: 1f },
+      modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = (photoDrag?.bars?.invoke() ?: 1f) * (1f - infoP) },
     ) {
       Box(
         // The same frosted glass as the tab bar and the viewer's buttons.
@@ -1657,23 +1725,42 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
     val favorite = (idx.marks[at].toInt() and 4) != 0
     // Top: round back, a centred date pill, and round "more" -- the iPhone Photos layout.
     // The buttons stay where they are during a swipe-down and only fade with its distance.
-    AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = photoDrag?.bars?.invoke() ?: 1f }) {
+    // With Info open the top bar steps aside, as the iPhone's does.
+    AnimatedVisibility(bars && infoP < 0.99f, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = (photoDrag?.bars?.invoke() ?: 1f) * (1f - infoP) }) {
       Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         ViewerButton(R.drawable.ic_back, stringResource(R.string.action_back), onClose)
-        // The date pill sits centred, pushing the two round buttons to the edges.
+        // The title pill sits centred, as tall as the round buttons, in two lines (big over small),
+        // as the iPhone has it: with a place, the place over the date and time; without one, the
+        // date over the time. The year shows only when it is not this one.
         val taken = Instant.ofEpochSecond(idx.taken[at]).atZone(ZoneId.systemDefault())
+        val item = rememberItem(engine, id)
+        val address = rememberAddress(item?.latitude, item?.longitude)
+        val placeName = address?.let { a -> landmark(a) ?: a.subLocality ?: a.locality ?: a.subAdminArea ?: a.adminArea }
+        val locale = java.util.Locale.getDefault()
+        fun fmt(skeleton: String) = java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+        val date = taken.format(fmt(if (taken.year == java.time.LocalDate.now().year) "MMMd" else "yMMMd"))
+        val time = taken.format(fmt(if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"))
+        val (big, small) = if (placeName != null) placeName to "$date  $time" else date to time
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-          Box(
-            Modifier.clip(RoundedCornerShape(50)).glass(RoundedCornerShape(50), extras)
-              .padding(horizontal = 24.dp, vertical = 8.dp),
+          Column(
+            Modifier.height(48.dp).widthIn(min = 120.dp).clip(RoundedCornerShape(50)).glass(RoundedCornerShape(50), extras)
+              .padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
           ) {
-            Text(taken.format(Clock.dateAndTime(context, "yMMMd")), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+            Text(
+              big, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 18.sp),
+            )
+            Text(
+              small, color = Color.White.copy(alpha = 0.85f), maxLines = 1,
+              style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+            )
           }
         }
-        ViewerButton(R.drawable.ic_more, stringResource(R.string.photos_more), { /* TODO: viewer more menu */ })
+        ViewerButton(R.drawable.ic_more_horizontal, stringResource(R.string.photos_more), { /* TODO: viewer more menu */ })
       }
     }
     // Bottom: the filmstrip of thumbnails, then a centred action pill flanked by share and delete.
@@ -1681,7 +1768,8 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
       Column(
         Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))).navigationBarsPadding().padding(top = 16.dp, bottom = 8.dp),
       ) {
-        Filmstrip(engine, idx, pager, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+        // The filmstrip fades away while Info is open; the buttons stay.
+        Filmstrip(engine, idx, pager, Modifier.fillMaxWidth().padding(bottom = 12.dp).graphicsLayer { alpha = 1f - infoP })
         Row(
           Modifier.fillMaxWidth().padding(horizontal = 20.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -1694,13 +1782,285 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
             verticalAlignment = Alignment.CenterVertically,
           ) {
             if (!readOnly) ViewerButton(if (favorite) R.drawable.ic_heart_fill else R.drawable.ic_heart, stringResource(if (favorite) R.string.photos_unfavorite else R.string.photos_favorite), { onFlag(id, PFlag.FAVORITE, !favorite, null) }, bare = true)
-            ViewerButton(R.drawable.ic_info, stringResource(R.string.photos_info), { /* TODO: info */ }, bare = true)
+            ViewerButton(R.drawable.ic_info, stringResource(R.string.photos_info), { animateInfo(if (info) 0f else 1f) }, bare = true, on = info)
             ViewerButton(R.drawable.ic_filter, stringResource(R.string.photos_adjust), { /* TODO: adjust */ }, bare = true)
           }
           // A shared album's photo is only looked at and shared, never deleted from here.
           if (!readOnly) ViewerButton(R.drawable.ic_trash, stringResource(R.string.action_delete), { onFlag(id, PFlag.DELETED, true, R.string.photos_moved_to_deleted); if (idx.ids.size <= 1) onClose() })
           else Spacer(Modifier.size(48.dp))
         }
+      }
+    }
+  }
+}
+
+/** Places already named, by rounded coordinates, so paging back and forth asks only once. */
+private val places = LruCache<String, android.location.Address>(256)
+
+/** One photo's details from the library, or null while loading. */
+@Composable
+private fun rememberItem(engine: AccountInterface, id: String): uniffi.quince_mobile.PItem? {
+  val item by produceState<uniffi.quince_mobile.PItem?>(null, id) {
+    value = withContext(Dispatchers.IO) { runCatching { engine.photoItem(id) }.getOrNull() }
+  }
+  // produceState keeps its last value when the key changes, so while the next photo loads (or if
+  // it has no record) the previous photo's details would still show: only hand back this one's.
+  return item?.takeIf { it.id == id }
+}
+
+/**
+ * The place at a photo's coordinates, from Android's geocoder (it asks the phone's location
+ * service, online), or null when it has none or cannot name it.
+ */
+@Composable
+private fun rememberAddress(lat: Double?, lon: Double?): android.location.Address? {
+  val context = LocalContext.current
+  val key = if (lat != null && lon != null) "%.4f,%.4f".format(java.util.Locale.ROOT, lat, lon) else null
+  val address by produceState(key?.let { places.get(it) }, key) {
+    // Start from this photo's place (or none): produceState would otherwise keep the previous
+    // photo's place when this one has no coordinates.
+    value = key?.let { places.get(it) }
+    if (key == null || lat == null || lon == null || value != null || !android.location.Geocoder.isPresent()) return@produceState
+    value = withContext(Dispatchers.IO) {
+      runCatching {
+        @Suppress("DEPRECATION")
+        android.location.Geocoder(context).getFromLocation(lat, lon, 1)?.firstOrNull()
+      }.getOrNull()
+    }?.also { places.put(key, it) }
+  }
+  return address
+}
+
+/**
+ * The place's name as the geocoder gives it (its `featureName`), always used when it has one --
+ * a landmark, a block, or a house number, whatever the phone's service returns.
+ */
+private fun landmark(a: android.location.Address): String? = a.featureName?.trim()?.takeIf { it.isNotEmpty() }
+
+/** Which way a vertical one-finger swipe on the photo goes: 5 Info, 2 dismiss, 3 not ours. */
+private fun verticalMode(dx: Float, dy: Float, infoDrag: InfoDrag?, dismiss: PhotoDismiss?): Int {
+  if (abs(dy) <= abs(dx)) return 3
+  val open = infoDrag?.open() == true
+  return when {
+    infoDrag != null && dy < 0f && !open -> 5 // up: open Info
+    infoDrag != null && dy > 0f && open -> 5  // down with Info open: shut it
+    dismiss != null && dy > 0f && !open -> 2  // down: close the viewer
+    else -> 3
+  }
+}
+
+/** What a photo's own file says of how it was shot (its EXIF), where it says it. */
+private class Exif(
+  val camera: String?, val lens: String?, val mm35: Int?, val mm: Double?,
+  val iso: Int?, val ev: Double?, val fNumber: Double?, val exposure: Double?,
+)
+
+private fun readExif(file: File): Exif? = runCatching {
+  val e = android.media.ExifInterface(file.path)
+  fun s(tag: String) = e.getAttribute(tag)?.trim()?.takeIf { it.isNotEmpty() }
+  fun d(tag: String) = e.getAttributeDouble(tag, Double.NaN).takeIf { !it.isNaN() }
+  val make = s(android.media.ExifInterface.TAG_MAKE)
+  val model = s(android.media.ExifInterface.TAG_MODEL)
+  // "Apple" + "iPhone 14" reads "Apple iPhone 14"; a model that already names its maker stays as is.
+  val camera = when {
+    model == null -> make
+    make == null || model.startsWith(make, ignoreCase = true) -> model
+    else -> "$make $model"
+  }
+  Exif(
+    camera = camera,
+    // The platform ExifInterface knows these tags but keeps their constants hidden.
+    lens = s("LensModel"),
+    mm35 = e.getAttributeInt(android.media.ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0).takeIf { it > 0 },
+    mm = d(android.media.ExifInterface.TAG_FOCAL_LENGTH)?.takeIf { it > 0 },
+    iso = (e.getAttributeInt("PhotographicSensitivity", 0).takeIf { it > 0 }
+      ?: e.getAttributeInt(android.media.ExifInterface.TAG_ISO_SPEED_RATINGS, 0).takeIf { it > 0 }),
+    ev = d(android.media.ExifInterface.TAG_EXPOSURE_BIAS_VALUE),
+    fNumber = d(android.media.ExifInterface.TAG_F_NUMBER)?.takeIf { it > 0 },
+    exposure = d(android.media.ExifInterface.TAG_EXPOSURE_TIME)?.takeIf { it > 0 },
+  )
+}.getOrNull()
+
+/**
+ * The Info view's details, as the iPhone lays them out below the risen photo: the title and
+ * caption; a card with when it was taken and its file name, the camera and file type, the lens
+ * and the picture's size, then ISO / focal length / exposure bias / aperture / shutter; and where
+ * it was taken. The shooting details come from the photo's own file: the viewer's copy when it
+ * kept them, else the original, fetched once.
+ */
+@Composable
+private fun PhotoInfo(engine: AccountInterface, id: String, taken: Long, modifier: Modifier = Modifier, infoDrag: InfoDrag? = null) {
+  val context = LocalContext.current
+  val p = rememberItem(engine, id)
+  // Swipe down on the details, once they are scrolled to the top, pulls the photo back down and
+  // shuts Info -- the same drag as on the photo itself, with the same 4% rule on release. What the
+  // list cannot scroll (it is at its top) is handed to the Info drag; pushing back up while
+  // dragging undoes it first.
+  val pullBack = remember(infoDrag) {
+    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+      var active = false
+      override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+        val d = infoDrag ?: return Offset.Zero
+        if (active && available.y < 0f) { d.onDelta(available.y); return Offset(0f, available.y) }
+        return Offset.Zero
+      }
+      override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+        val d = infoDrag ?: return Offset.Zero
+        if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 0f) {
+          if (!active) { active = true; d.onStart() }
+          d.onDelta(available.y)
+          return Offset(0f, available.y)
+        }
+        return Offset.Zero
+      }
+      override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+        if (!active) return androidx.compose.ui.unit.Velocity.Zero
+        active = false
+        infoDrag?.onEnd(available.y)
+        return available
+      }
+    }
+  }
+  val lat = p?.latitude
+  val lon = p?.longitude
+  // The place's full name: area, city, province, country.
+  val place = rememberAddress(lat, lon)?.let { a ->
+    listOfNotNull(landmark(a), a.subLocality ?: a.locality, a.locality, a.adminArea, a.countryName).distinct().joinToString(", ").ifBlank { null }
+  }
+  // How it was shot, from the photo's own file. Not for a video (its file is not a picture).
+  val exif by produceState<Exif?>(null, p?.id, p?.video) {
+    // Drop the previous photo's details first, so a video or a photo without them shows none.
+    value = null
+    val it = p ?: return@produceState
+    if (it.video) return@produceState
+    value = withContext(Dispatchers.IO) {
+      val medium = cached(context, id, "medium")
+      (if (medium.exists()) readExif(medium) else null)?.takeIf { x -> x.camera != null } ?: run {
+        val full = cached(context, id, "full").also { f -> f.parentFile?.mkdirs() }
+        val ok = full.exists() || runCatching { engine.photoFile(id, PSize.FULL, full.path) }.getOrDefault(false)
+        if (ok) readExif(full) else null
+      }
+    }
+  }
+  val card = RoundedCornerShape(20.dp)
+  val cardBg = Color.White.copy(alpha = 0.13f)
+  val line = Color.White.copy(alpha = 0.12f)
+  val dim = Color.White.copy(alpha = 0.62f)
+  val pad = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+  Column(
+    modifier.nestedScroll(pullBack).verticalScroll(rememberScrollState())
+      .padding(horizontal = 14.dp)
+      // Clear of the buttons that stay at the foot.
+      .navigationBarsPadding().padding(bottom = 88.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    // What the person wrote in Photos' Info.
+    val title = p?.title?.takeIf { it.isNotBlank() }
+    val caption = p?.caption?.takeIf { it.isNotBlank() }
+    if (title != null || caption != null) Column(Modifier.fillMaxWidth().clip(card).background(cardBg).then(pad)) {
+      title?.let { Text(it, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Color.White) }
+      caption?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Color.White) }
+    }
+    Column(Modifier.fillMaxWidth().clip(card).background(cardBg)) {
+      // When it was taken, as the iPhone writes it: "Friday · Dec 11, 2026 · 9:08 PM", then the file.
+      val zoned = Instant.ofEpochSecond(p?.takenAt ?: taken).atZone(ZoneId.systemDefault())
+      val locale = java.util.Locale.getDefault()
+      fun fmt(skeleton: String) = java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+      val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
+      Column(pad) {
+        Text(
+          listOf(zoned.format(fmt("EEEE")), zoned.format(fmt("yMMMd")), zoned.format(fmt(clock))).joinToString(" · "),
+          style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Color.White,
+        )
+        p?.filename?.let { Text(it.substringBeforeLast('.'), style = MaterialTheme.typography.bodyMedium, color = dim) }
+      }
+      if (p == null) return@Column
+      // The camera, with the file's type in a chip at the right.
+      val type = p.uti?.let { u ->
+        when {
+          u.contains("quicktime") -> "MOV"
+          u.contains("mpeg-4") -> "MP4"
+          else -> u.substringAfterLast('.').uppercase()
+        }
+      }
+      Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+      Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          exif?.camera ?: "-", style = MaterialTheme.typography.bodyLarge, color = Color.White,
+          maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        type?.let {
+          Text(
+            it, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp),
+          )
+        }
+      }
+      // The lens ("Main Camera — 26 mm"), then the picture: megapixels, pixels, bytes, length, kind.
+      Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+      Column(pad) {
+        exif?.let { x ->
+          val l = x.lens?.lowercase()
+          val role = when {
+            l == null -> null
+            "front" in l -> R.string.photos_info_cam_front
+            "ultra" in l -> R.string.photos_info_cam_ultra
+            "telephoto" in l -> R.string.photos_info_cam_tele
+            "wide" in l || "back" in l -> R.string.photos_info_cam_main
+            else -> null
+          }
+          val name = if (role != null) stringResource(role) else x.lens
+          val mm = x.mm35 ?: x.mm?.roundToInt()
+          listOfNotNull(name, mm?.let { "$it mm" }).joinToString(" — ").takeIf { it.isNotEmpty() }?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+        val mp = if (p.width > 0 && p.height > 0) (p.width * p.height / 1_000_000.0).let { if (it >= 10) "${it.roundToInt()} MP" else "%.1f MP".format(it) } else null
+        val dims = if (p.width > 0 && p.height > 0) "${p.width} × ${p.height}" else null
+        val bytes = p.size?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
+        val length = p.duration?.takeIf { p.video }?.let { val s = it.roundToInt(); "%d:%02d".format(s / 60, s % 60) }
+        val kind = when {
+          p.live -> stringResource(R.string.photos_live)
+          p.portrait -> stringResource(R.string.photos_info_portrait)
+          else -> null
+        }
+        listOfNotNull(mp, dims, bytes, length, kind).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+          Text(it, style = MaterialTheme.typography.bodyMedium, color = dim)
+        }
+      }
+      // ISO · focal length · exposure bias · aperture · shutter, "-" where the file does not say.
+      if (!p.video) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+        val x = exif
+        val ev = x?.ev?.let { v -> if (kotlin.math.abs(v) < 0.05) "0 ev" else "%+.1f ev".format(v) }
+        val shutter = x?.exposure?.let { t -> if (t >= 1.0) "${t.roundToInt()} s" else "1/${(1.0 / t).roundToInt()} s" }
+        val cells = listOf(
+          x?.iso?.let { "ISO $it" },
+          (x?.mm35 ?: x?.mm?.roundToInt())?.let { "$it mm" },
+          ev,
+          x?.fNumber?.let { "ƒ%.1f".format(it) },
+          shutter,
+        )
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+          cells.forEachIndexed { i, c ->
+            if (i > 0) Box(Modifier.width(1.dp).height(22.dp).background(line))
+            Text(
+              c ?: "-", style = MaterialTheme.typography.bodySmall, color = dim, maxLines = 1,
+              textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+            )
+          }
+        }
+      }
+    }
+    // Where it was taken: the place's name and the coordinates, or that Apple has no place for it.
+    Column(Modifier.fillMaxWidth().clip(card).background(cardBg).then(pad)) {
+      if (lat != null && lon != null) {
+        place?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Color.White) }
+        val ns = if (lat >= 0) "N" else "S"
+        val ew = if (lon >= 0) "E" else "W"
+        Text("%.4f° %s, %.4f° %s".format(kotlin.math.abs(lat), ns, kotlin.math.abs(lon), ew), style = MaterialTheme.typography.bodySmall, color = dim)
+      } else {
+        Text(stringResource(R.string.photos_info_no_place), style = MaterialTheme.typography.bodyLarge, color = dim)
       }
     }
   }
@@ -1839,7 +2199,7 @@ private fun FilmstripCell(engine: AccountInterface, id: String, width: Dp, heigh
 }
 
 @Composable
-private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boolean, onPlaying: (Boolean) -> Unit = {}, onTap: () -> Unit) {
+private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boolean, onPlaying: (Boolean) -> Unit = {}, infoDrag: InfoDrag? = null, onTap: () -> Unit) {
   // kind: 0 image, 1 video, 2 Live. A video plays from a tap on its play button; a Live photo
   // plays its short clip while held, as the iPhone does, and rests on the still otherwise.
   val video = kind == 1
@@ -1978,9 +2338,10 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
                     val dx = change.position.x - down.position.x
                     val dy = change.position.y - down.position.y
                     if (abs(dx) > slop || abs(dy) > slop) {
-                      // A downward, vertical-dominant one-finger drag dismisses; anything else
-                      // (sideways) is left unconsumed so the pager turns the page.
-                      mode = if (dismiss != null && dy > 0f && abs(dy) > abs(dx)) 2 else 3
+                      // Vertical: up opens Info, down shuts it when open, else down dismisses.
+                      // Sideways is left unconsumed so the pager turns the page.
+                      mode = verticalMode(dx, dy, infoDrag, dismiss)
+                      if (mode == 5) infoDrag?.onStart()
                     }
                   }
                   when (mode) {
@@ -1989,10 +2350,16 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
                       dismiss?.onDelta(change.positionChange())
                       change.consume()
                     }
+                    5 -> {
+                      tracker.addPosition(change.uptimeMillis, change.position)
+                      infoDrag?.onDelta(change.positionChange().y)
+                      change.consume()
+                    }
                     3 -> break // hand the horizontal swipe to the pager
                   }
                 }
                 if (mode == 2) dismiss?.onEnd(tracker.calculateVelocity().y)
+                if (mode == 5) infoDrag?.onEnd(tracker.calculateVelocity().y)
               }
             }
             .graphicsLayer {
@@ -2064,7 +2431,7 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
                 val dx = change.position.x - down.position.x
                 val dy = change.position.y - down.position.y
                 if (abs(dx) > slop || abs(dy) > slop) {
-                  mode = if (dismiss != null && dy > 0f && abs(dy) > abs(dx)) 2 else 3
+                  mode = verticalMode(dx, dy, infoDrag, dismiss)
                   return@awaitPointerEventScope
                 }
               }
@@ -2084,6 +2451,20 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
                 }
               }
               dismiss?.onEnd(tracker.calculateVelocity().y)
+            }
+            5 -> {
+              infoDrag?.onStart()
+              awaitPointerEventScope {
+                while (true) {
+                  val event = awaitPointerEvent()
+                  if (event.changes.none { it.pressed }) break
+                  val change = event.changes.first()
+                  tracker.addPosition(change.uptimeMillis, change.position)
+                  infoDrag?.onDelta(change.positionChange().y)
+                  change.consume()
+                }
+              }
+              infoDrag?.onEnd(tracker.calculateVelocity().y)
             }
             4 -> {
               awaitPointerEventScope {
@@ -2110,16 +2491,19 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
  * picture; `bare` drops the disc for use inside a shared pill.
  */
 @Composable
-private fun ViewerButton(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, bare: Boolean = false) {
+private fun ViewerButton(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, bare: Boolean = false, on: Boolean = false) {
   val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
   if (bare) {
     // Inside the action pill: a tight box so the pill's height equals the round buttons beside it
-    // (iPhone proportion). No glass of its own -- it rides the pill's glass.
+    // (iPhone proportion). No glass of its own -- it rides the pill's glass. `on` (Info open)
+    // lights it as the iPhone does: a white disc with the glyph in black.
     Box(
-      modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button).semantics { contentDescription = label },
+      modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button)
+        .semantics { contentDescription = label; selected = on },
       contentAlignment = Alignment.Center,
     ) {
-      Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+      if (on) Box(Modifier.size(34.dp).background(Color.White, CircleShape))
+      Icon(painterResource(icon), contentDescription = null, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(26.dp))
     }
   } else {
     // A round glass button, matching the tab bar / Library controls: a 48dp disc in a 54dp target.
