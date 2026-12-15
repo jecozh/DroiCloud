@@ -105,6 +105,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -125,6 +129,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.util.lerp
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -486,6 +494,13 @@ internal fun PhotosPage(
   var library by remember { mutableStateOf<PLibraryChoice?>(null) }
   var index by remember { mutableStateOf<PIndex?>(null) }
   var open by rememberSaveable { mutableStateOf<Int?>(null) }
+  // The screen bounds of the tapped thumbnail, so the viewer can grow from it and shrink back.
+  var openBounds by remember { mutableStateOf<Rect?>(null) }
+  // Live screen bounds of every laid-out thumbnail, keyed by photo id, so closing shrinks back to
+  // the photo CURRENTLY being viewed (which may differ after paging) at its CURRENT grid position.
+  val thumbBounds = remember { mutableStateMapOf<String, Rect>() }
+  // The photo the viewer is showing right now (updates as the user pages); null when closed.
+  var viewingIndex by remember { mutableStateOf<Int?>(null) }
   var columns by rememberSaveable { mutableIntStateOf(5) }
   // Where the newest photos sit: at the top (the default) or at the foot, as the iPhone has it.
   // Kept across launches.
@@ -647,12 +662,8 @@ internal fun PhotosPage(
   }
 
   val idx = index
-  open?.let { at ->
-    if (idx != null && at in idx.ids.indices) {
-      Viewer(engine, idx, at, readOnly, onClose = { open = null }, onFlag = { id, f, on, undo -> flag(listOf(id), f, on, undo) })
-      return
-    }
-  }
+  // The viewer is no longer an early return that replaces the grid: it overlays the grid (below,
+  // after the grid Box) and grows from / shrinks back to the tapped thumbnail's bounds.
   if (collections) {
     Collections(
       engine, albums, shared, library, onBack = { onCollectionsChange(false) }, onOpen = ::go,
@@ -689,7 +700,9 @@ internal fun PhotosPage(
   // Opening, changing the order or changing the grouping puts the grid at the newest photos.
   LaunchedEffect(idx != null, newestBottom, heroLibrary) {
     val n = rows?.size ?: return@LaunchedEffect
-    if (n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
+    // Never reposition the grid while a photo is open over it (it would shift the list behind the
+    // viewer, so closing lands somewhere else).
+    if (open == null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
   }
   // Changing the grouping keeps the grid at the earliest photos, where the switch is, so it
   // stays under the person's finger.
@@ -697,7 +710,7 @@ internal fun PhotosPage(
   LaunchedEffect(zoom) {
     columns = zoom.columns
     val n = rows?.size
-    if (!firstZoom && n != null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
+    if (open == null && !firstZoom && n != null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
     firstZoom = false
   }
   // The Photos tab tapped again, or a grouping tapped: go to the newest photos. As the iPhone
@@ -706,7 +719,7 @@ internal fun PhotosPage(
   var firstJump by remember { mutableStateOf(true) }
   LaunchedEffect(jumpToNewest) {
     val n = rows?.size
-    if (!firstJump && n != null && n > 0 && heroLibrary) {
+    if (open == null && !firstJump && n != null && n > 0 && heroLibrary) {
       val target = if (newestBottom) n else 0
       val near = if (newestBottom) (target - RUN_IN_ROWS).coerceAtLeast(grid.firstVisibleItemIndex)
                  else (target + RUN_IN_ROWS).coerceAtMost(grid.firstVisibleItemIndex)
@@ -731,7 +744,12 @@ internal fun PhotosPage(
     derivedStateOf { if (grid.firstVisibleItemIndex > 0) 1f else (grid.firstVisibleItemScrollOffset / 160f).coerceIn(0f, 1f) }
   }
   val visibleYears = yearSpan(visibleTimes.maxOrNull(), visibleTimes.minOrNull())
+  // The grid's bottom inset (LocalBottomBar) stays constant while a photo is open: the viewer no
+  // longer collapses it to 0 (see Main.kt), so the grid never reflows on open or close -- no need
+  // to freeze it here any more.
+  // Outer box holds the grid and, over it, the photo viewer that grows from the tapped thumbnail.
   Box(Modifier.fillMaxSize()) {
+   Box(Modifier.fillMaxSize()) {
     val header: @Composable () -> Unit = {
       Column {
         if (heroLibrary) {
@@ -786,11 +804,11 @@ internal fun PhotosPage(
         )
       }
       else -> Grid(
-        engine, idx, rows ?: emptyList(), columns, selected, grid, header,
+        engine, idx, rows ?: emptyList(), columns, selected, grid, header, thumbBounds,
         onColumns = { columns = it },
-        onTap = { i ->
+        onTap = { i, b ->
           val id = idx.ids[i]
-          if (selectingNow) selected = if (id in selected) selected - id else selected + id else open = i
+          if (selectingNow) selected = if (id in selected) selected - id else selected + id else { openBounds = b; open = i }
         },
         onHold = { i -> selecting = true; selected = selected + idx.ids[i] },
         modifier = Modifier.fillMaxSize(),
@@ -878,6 +896,121 @@ internal fun PhotosPage(
         newestBottom = !newestBottom
         uiPrefs.edit().putBoolean("newest_bottom", newestBottom).apply()
       }
+    }
+   }
+   // The viewer overlays the grid: it grows from the tapped thumbnail's bounds and shrinks back
+   // to whichever photo is on screen at close -- scrolling the grid to it first if it is off-screen.
+   val at = open
+   if (at != null && idx != null && at in idx.ids.indices) {
+     ZoomOverlay(
+       enterBounds = openBounds,
+       // The live bounds of the photo currently being viewed, or null if it is off-screen.
+       exitBounds = { thumbBounds[idx.ids.getOrNull(viewingIndex ?: at)] },
+       // The thumbnail of whichever photo is being viewed, for the cropped grow/shrink.
+       heroBitmap = { thumbs.get(idx.ids.getOrNull(viewingIndex ?: at) ?: "") },
+       // Scroll the grid so the current photo's cell is laid out, so exitBounds can resolve.
+       ensureVisible = {
+         val i = viewingIndex ?: at
+         val r = (rows ?: emptyList()).indexOfFirst { it is Cell.Photo && it.at == i }
+         if (r >= 0) {
+           grid.scrollToItem(r + 1) // +1: item 0 is the header
+           withFrameNanos {}        // let the cell lay out and report its bounds
+           withFrameNanos {}
+         }
+       },
+       onClosed = { open = null; viewingIndex = null },
+     ) { requestClose ->
+       Viewer(engine, idx, at, readOnly, onClose = requestClose, onPage = { viewingIndex = it }, onFlag = { id, f, on, undo -> flag(listOf(id), f, on, undo) })
+     }
+   }
+  }
+}
+
+/**
+ * Overlays a full-screen photo viewer that grows from the tapped thumbnail's screen bounds and
+ * shrinks back into them on close (iPhone/Xiaomi style). `bounds` is the thumbnail in root pixels;
+ * the content gets a `requestClose` that plays the shrink before `onClosed` fires.
+ */
+@Composable
+private fun ZoomOverlay(
+  enterBounds: Rect?,
+  exitBounds: () -> Rect?,
+  ensureVisible: suspend () -> Unit,
+  // The thumbnail bitmap of the photo being grown/shrunk (kept aspect-correct, not the square
+  // crop); the transition crops it to fill its animated frame. Null falls back to scaling.
+  heroBitmap: () -> ImageBitmap?,
+  onClosed: () -> Unit,
+  content: @Composable (() -> Unit) -> Unit,
+) {
+  val scope = rememberCoroutineScope()
+  val progress = remember { Animatable(0f) }
+  var closing by remember { mutableStateOf(false) }
+  // The rect the photo grows from / shrinks to. Set to the tapped thumb on open; recomputed to the
+  // currently-viewed photo's live bounds just before the shrink.
+  var target by remember { mutableStateOf(enterBounds) }
+  LaunchedEffect(Unit) { progress.animateTo(1f, androidx.compose.animation.core.tween(300)) }
+  val requestClose: () -> Unit = {
+    if (!closing) {
+      closing = true
+      scope.launch {
+        // If the current photo is already on screen, leave the grid untouched -- only scroll it
+        // into view when it has actually scrolled off, so closing never shifts the list.
+        var b = exitBounds()
+        if (b == null) { ensureVisible(); b = exitBounds() }
+        target = b ?: target                  // shrink to where it actually is now
+        progress.animateTo(0f, androidx.compose.animation.core.tween(260))
+        onClosed()
+      }
+    }
+  }
+  val density = LocalDensity.current
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val sw = constraints.maxWidth.toFloat()
+    val sh = constraints.maxHeight.toFloat()
+    val p = progress.value
+    // A black scrim fades in behind the photo as it grows, out as it shrinks.
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black))
+    val b = target
+    val bmp = heroBitmap()
+    val haveHero = b != null && bmp != null && sw > 0f && sh > 0f
+    if (haveHero) {
+      // Crop a single hero image to fill a frame that morphs from the square thumbnail to the
+      // photo's fitted rectangle on screen. ContentScale.Crop means: at the start the square frame
+      // shows exactly the thumbnail's crop; at the end the frame has the photo's own aspect, so
+      // Crop fills it with no crop at all -- identical to the fitted viewer. No black bars, no
+      // squish anywhere between. The real viewer (same pixels once open) is shown only when open.
+      Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (p >= 1f) 1f else 0f }) { content(requestClose) }
+      if (p < 1f) {
+        val imgAspect = bmp!!.width.toFloat() / bmp.height.toFloat()
+        val screenAspect = sw / sh
+        val fitW = if (imgAspect > screenAspect) sw else sh * imgAspect
+        val fitH = if (imgAspect > screenAspect) sw / imgAspect else sh
+        val fitL = (sw - fitW) / 2f
+        val fitT = (sh - fitH) / 2f
+        val l = lerp(b!!.left, fitL, p)
+        val t = lerp(b.top, fitT, p)
+        val w = lerp(b.width, fitW, p)
+        val h = lerp(b.height, fitH, p)
+        Image(
+          bitmap = bmp,
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier
+            .offset { IntOffset(l.roundToInt(), t.roundToInt()) }
+            .size(with(density) { w.toDp() }, with(density) { h.toDp() })
+            .clipToBounds(),
+        )
+      }
+    } else {
+      // Fallback (thumbnail bitmap not cached): the old scale of the fitted viewer.
+      val mod = if (b != null && sw > 0f && sh > 0f) Modifier.graphicsLayer {
+        transformOrigin = TransformOrigin(0f, 0f)
+        scaleX = lerp(b.width / sw, 1f, p)
+        scaleY = lerp(b.height / sh, 1f, p)
+        translationX = lerp(b.left, 0f, p)
+        translationY = lerp(b.top, 0f, p)
+      } else Modifier.graphicsLayer { alpha = p }
+      Box(mod.fillMaxSize()) { content(requestClose) }
     }
   }
 }
@@ -1149,7 +1282,8 @@ private fun UploadPanel(up: SendToIphone.Upload, onTryAgain: () -> Unit, onDismi
 private fun Grid(
   engine: AccountInterface, idx: PIndex, rows: List<Cell>, columns: Int, selected: Set<String>,
   state: androidx.compose.foundation.lazy.grid.LazyGridState, header: @Composable () -> Unit,
-  onColumns: (Int) -> Unit, onTap: (Int) -> Unit, onHold: (Int) -> Unit, modifier: Modifier,
+  thumbBounds: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Rect>,
+  onColumns: (Int) -> Unit, onTap: (Int, Rect) -> Unit, onHold: (Int) -> Unit, modifier: Modifier,
 ) {
   val months = remember(rows) { rows.withIndex().filter { it.value is Cell.Month }.map { it.index to (it.value as Cell.Month).label } }
   val scope = rememberCoroutineScope()
@@ -1200,7 +1334,7 @@ private fun Grid(
           is Cell.Photo -> {
             val id = idx.ids[c.at]
             val m = idx.marks[c.at].toInt()
-            Thumb(engine, id, px, video = (m and 3) == 1, favorite = (m and 4) != 0, picked = id in selected, onTap = { onTap(c.at) }, onHold = { onHold(c.at) })
+            Thumb(engine, id, px, video = (m and 3) == 1, favorite = (m and 4) != 0, picked = id in selected, boundsReg = thumbBounds, onTap = { b -> onTap(c.at, b) }, onHold = { onHold(c.at) })
           }
         }
       }
@@ -1236,12 +1370,17 @@ private fun Grid(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean, favorite: Boolean, picked: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
+private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean, favorite: Boolean, picked: Boolean, boundsReg: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Rect>, onTap: (Rect) -> Unit, onHold: () -> Unit) {
   val context = LocalContext.current
   val picture by produceState(thumbs.get(id), id) { if (value == null) value = thumbnail(context, engine, id, px) }
+  // Report this cell's live screen bounds into the registry, so opening grows from it and closing
+  // shrinks back to it even after the grid has scrolled; drop the entry when the cell leaves.
+  var bounds by remember { mutableStateOf(Rect.Zero) }
+  DisposableEffect(id) { onDispose { boundsReg.remove(id) } }
   Box(
     Modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-      .combinedClickable(onClick = onTap, onLongClick = onHold, onLongClickLabel = stringResource(R.string.photos_select)),
+      .onGloballyPositioned { bounds = it.boundsInRoot(); boundsReg[id] = bounds }
+      .combinedClickable(onClick = { onTap(bounds) }, onLongClick = onHold, onLongClickLabel = stringResource(R.string.photos_select)),
   ) {
     picture?.let { Image(it, contentDescription = stringResource(if (video) R.string.photos_video else R.string.photos_photo), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     if (favorite) Icon(painterResource(R.drawable.ic_heart_fill), contentDescription = stringResource(R.string.photos_favorite), tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(14.dp))
@@ -1378,13 +1517,15 @@ private fun AlbumTile(engine: AccountInterface, a: PAlbum, modifier: Modifier, o
  * bars; Share, Favorite and Delete (with Undo) at the bottom; a film plays where it is.
  */
 @Composable
-private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: Boolean, onClose: () -> Unit, onFlag: (String, PFlag, Boolean, Int?) -> Unit) {
+private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: Boolean, onClose: () -> Unit, onPage: (Int) -> Unit = {}, onFlag: (String, PFlag, Boolean, Int?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   BackHandler(onBack = onClose)
   FullScreen()
   val pager = rememberPagerState(initialPage = start) { idx.ids.size }
   var bars by remember { mutableStateOf(true) }
+  // Report the photo on screen so the overlay can shrink back to the right thumbnail.
+  LaunchedEffect(pager.currentPage) { onPage(pager.currentPage) }
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     // Newest-on-the-right, to match the filmstrip: page 0 (newest, taken_at DESC) renders at the
     // right end, and swiping right-to-left walks back in time.

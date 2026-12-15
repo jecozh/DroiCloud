@@ -190,7 +190,11 @@ fun MainScreens(
       // What the floating bar covers at the foot: lists scroll their last rows clear of it.
       val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
       val tabsHidden = photoOnly && photoSelecting
-      val barSpace = if (full.value) 0.dp else if (tabsHidden) nav else TAB_BAR_HEIGHT + 12.dp + nav
+      // The bottom inset the lists reserve. It does NOT drop to 0 when a photo is open full-screen:
+      // the grid sits behind the viewer's black scrim, so its reserved space is invisible anyway,
+      // and keeping the inset constant means the grid never reflows as the viewer opens or closes.
+      // Full-screen only hides the tab bar's *drawing* (below), so it never floats over the photo.
+      val barSpace = if (tabsHidden) nav else TAB_BAR_HEIGHT + 12.dp + nav
       androidx.compose.runtime.CompositionLocalProvider(LocalBottomBar provides barSpace) {
         // Tabs change in place, with a short fade (each keeps where it was, as iOS's tabs do);
         // a page from Home slides over it and back.
