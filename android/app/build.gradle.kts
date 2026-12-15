@@ -63,6 +63,9 @@ android {
       resValue("string", "account_type", "$id.account")
       for (s in listOf("reminders", "notes", "photos")) resValue("string", "authority_$s", "$id.$s")
       matchingFallbacks += listOf("release")
+      // The owner's phone is arm64: the developer copy carries only that engine (verify's x86_64
+      // one is for the emulator).
+      ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a") }
     }
   }
   compileOptions {
