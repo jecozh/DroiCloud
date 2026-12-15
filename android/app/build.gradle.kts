@@ -59,7 +59,7 @@ android {
     create("fixcheck") {
       initWith(getByName("verify"))
       applicationIdSuffix = ".fixcheck"
-      val id = "io.github.yashwanthkamireddi.skykeep.fixcheck"
+      val id = "io.github.jecozh.droicloud.fixcheck"
       resValue("string", "account_type", "$id.account")
       for (s in listOf("reminders", "notes", "photos")) resValue("string", "authority_$s", "$id.$s")
       matchingFallbacks += listOf("release")
@@ -102,16 +102,6 @@ android {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
-  }
-}
-
-// The developer copy keeps the id the owner's phone already has for it, so a new build installs
-// over that copy (same id, same debug key) and keeps its sign-in and data. The release and the
-// verify build use the application id above. An id set here also feeds BuildConfig.APPLICATION_ID
-// and the manifest's ${'$'}{applicationId}; the strings in the fixcheck build type above must match.
-androidComponents {
-  onVariants(selector().withBuildType("fixcheck")) { variant ->
-    variant.applicationId.set("io.github.yashwanthkamireddi.skykeep.fixcheck")
   }
 }
 
