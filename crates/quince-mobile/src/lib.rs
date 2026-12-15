@@ -571,6 +571,11 @@ pub struct Account {
     drive_writes: std::sync::Mutex<Option<(String, std::sync::Arc<quince_vfs::writes::Writes>)>>,
     /// When Apple was last asked whether new iCloud terms (or a repair) are done (pass.rs).
     icloud_asked: std::sync::Mutex<Option<std::time::Instant>>,
+    /// Whose library the session asks as, as last looked at (reminders.rs `library`). Set at
+    /// start, and again wherever a sign-in, a sign-out or a reopen can change it, so opening
+    /// the phone's own library never waits for the session's lock, which `reopen` holds across
+    /// its question to Apple: the screens read from the phone, not the network.
+    asked_tag: std::sync::Mutex<Option<String>>,
 }
 
 /// The HTTP client, a service's address and the session's query: one call to Apple's needs.
@@ -624,6 +629,8 @@ impl Account {
     #[uniffi::constructor]
     pub fn new(state_dir: String) -> Result<std::sync::Arc<Self>, EngineError> {
         let client = quince_auth::Client::new(std::path::Path::new(&state_dir)).map_err(failed)?;
+        // Read now, before anything holds the session to ask Apple something (`reopen`).
+        let asked_tag = quince_sync::queue::asked_as(&client.service_params());
         Ok(std::sync::Arc::new(Self {
             client: std::sync::Mutex::new(client),
             dir: std::path::PathBuf::from(state_dir),
@@ -633,6 +640,7 @@ impl Account {
             drive_links: std::sync::Arc::new(quince_icloud::drive_parts::Links::new()),
             drive_writes: std::sync::Mutex::new(None),
             icloud_asked: std::sync::Mutex::new(None),
+            asked_tag: std::sync::Mutex::new(asked_tag),
         }))
     }
 
@@ -647,7 +655,10 @@ impl Account {
     /// library; only Apple refusing the session, or nothing kept, is sign-in.
     pub fn reopen(&self) -> Result<Reopened, EngineError> {
         let mut c = self.client();
-        Ok(match runtime().block_on(c.reopen()).map_err(failed)? {
+        let opened = runtime().block_on(c.reopen()).map_err(failed)?;
+        // Apple's answer may have ended the session: whose library it is, looked at again.
+        self.remember_account(&c);
+        Ok(match opened {
             quince_auth::Reopen::Library => Reopened::Library,
             quince_auth::Reopen::Code => Reopened::Code,
             quince_auth::Reopen::SignIn => Reopened::SignIn,
@@ -656,15 +667,18 @@ impl Account {
 
     pub fn resume(&self) -> Result<bool, EngineError> {
         let mut c = self.client();
-        runtime().block_on(c.resume()).map_err(failed)
+        let resumed = runtime().block_on(c.resume()).map_err(failed)?;
+        self.remember_account(&c);
+        Ok(resumed)
     }
 
     pub fn sign_in(&self, apple_id: String, password: String) -> Result<SignIn, EngineError> {
         let mut c = self.client();
-        match runtime()
+        let outcome = runtime()
             .block_on(c.sign_in(&apple_id, &password))
-            .map_err(failed)?
-        {
+            .map_err(failed)?;
+        self.remember_account(&c);
+        match outcome {
             quince_auth::SignInOutcome::Complete => Ok(SignIn::Complete),
             quince_auth::SignInOutcome::NeedsTwoFactor => Ok(SignIn::NeedsCode),
         }
@@ -693,7 +707,9 @@ impl Account {
         let mut c = self.client();
         runtime()
             .block_on(c.submit_two_factor(&code))
-            .map_err(failed)
+            .map_err(failed)?;
+        self.remember_account(&c);
+        Ok(())
     }
 
     pub fn resend_to_devices(&self) -> Result<(), EngineError> {
@@ -710,7 +726,9 @@ impl Account {
         let mut c = self.client();
         runtime()
             .block_on(c.submit_sms_code(phone_id, &code))
-            .map_err(failed)
+            .map_err(failed)?;
+        self.remember_account(&c);
+        Ok(())
     }
 
     /// The Apple Account signed in, as Android's account list names it.
@@ -818,7 +836,10 @@ impl Account {
         // Locked notes opened this session are locked again: no password outlives the session.
         notes::forget_passwords();
         let mut c = self.client();
-        c.sign_out().map_err(failed)
+        let out = c.sign_out().map_err(failed);
+        // Signed out: no account is the phone's any more, whatever the call answered.
+        self.remember_account(&c);
+        out
     }
 }
 

@@ -135,12 +135,39 @@ impl Account {
     /// The signed-in account's library: its own folder, so two accounts' reminders never mix.
     /// Opened once, and again only for another account.
     pub(crate) fn library(&self) -> Result<(Arc<LibraryLock>, String), EngineError> {
-        let account = {
-            let c = self.client();
-            quince_sync::queue::asked_as(&c.service_params())
-                .ok_or_else(|| failed("Sign in to iCloud first."))?
+        // The phone's own library is opened by whose it is, which only a sign-in, a sign-out or
+        // a look at the session changes (`remember_account`). Read from there, never from the
+        // session itself: `reopen` holds that across its question to Apple, and a screen that
+        // asked it would wait out the network to read what is already on the phone.
+        let account = match self.remembered_account() {
+            Some(account) => account,
+            // Nothing remembered yet (a first sign-in not through here): the session says.
+            None => {
+                let c = self.client();
+                self.remember_account(&c);
+                quince_sync::queue::asked_as(&c.service_params())
+                    .ok_or_else(|| failed("Sign in to iCloud first."))?
+            }
         };
         Ok((self.library_for(&account)?, account))
+    }
+
+    /// Whose library the session asks as, as last looked at.
+    pub(crate) fn remembered_account(&self) -> Option<String> {
+        self.asked_tag
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Takes the account from `c` (the session, already held by whoever just changed or
+    /// looked at it): called wherever a sign-in, a sign-out or a reopen can change it.
+    pub(crate) fn remember_account(&self, c: &quince_auth::Client) {
+        *self
+            .asked_tag
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            quince_sync::queue::asked_as(&c.service_params());
     }
 
     /// `account`'s library (as the library names accounts), opened once and again only for
