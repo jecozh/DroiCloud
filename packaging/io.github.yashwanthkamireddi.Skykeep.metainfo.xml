@@ -126,6 +126,11 @@
     <color type="primary" scheme_preference="dark">#0B2A4A</color>
   </branding>
   <releases>
+    <release version="0.2.2" date="2026-12-15">
+      <description>
+        <p>Photos: Live playback, an iPhone-style viewer with filmstrip, crop-morph open and close, swipe-down to close, an Info view with EXIF and place, a pure-black dark theme. Android: opening Hidden asks for the screen lock instead of closing the app. This build has its own application id and signing key, and checks jecozh/DroiCloud for updates.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-14">
       <description>
         <p>Signing in works for every account again. For some Apple Accounts, Apple refuses the first step of a sign-in with error -900007 and accepts it when it is sent again straight away, which is what iCloud.com does in the browser; Skykeep stopped at the first refusal and said "Apple sent back something unexpected" on every try (#666). It now sends it once more, the same way. When Apple's sign-in answers HTTP 503, Skykeep now says the sign-in service is unavailable, to try again later and to check for an update if it continues, with the step and the version for a report, instead of only asking you to wait. Thanks to trevorswanson for this change.</p>
