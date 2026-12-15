@@ -70,7 +70,7 @@ class DriveProvider : DocumentsProvider() {
         add(Root.COLUMN_ROOT_ID, "icloud-drive")
         add(Root.COLUMN_DOCUMENT_ID, rootId())
         add(Root.COLUMN_TITLE, context!!.getString(io.github.yashwanthkamireddi.skykeep.R.string.icloud_drive))
-        add(Root.COLUMN_ICON, io.github.yashwanthkamireddi.skykeep.R.mipmap.ic_launcher)
+        add(Root.COLUMN_ICON, io.github.yashwanthkamireddi.skykeep.R.mipmap.ic_launcher_full)
         add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD or Root.FLAG_SUPPORTS_SEARCH)
         add(Root.COLUMN_MIME_TYPES, "*/*")
       }

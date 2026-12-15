@@ -51,10 +51,10 @@
         android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_full"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@mipmap/ic_launcher_full"
         android:supportsRtl="true"
         android:windowSoftInputMode="adjustResize"
         android:theme="@style/Theme.Skykeep">
@@ -128,8 +128,8 @@
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.entry.drive"
             android:label="@string/launcher_drive"
-            android:icon="@mipmap/ic_launcher_drive"
-            android:roundIcon="@mipmap/ic_launcher_drive_round">
+            android:icon="@mipmap/ic_launcher_drive_full"
+            android:roundIcon="@mipmap/ic_launcher_drive_full">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
