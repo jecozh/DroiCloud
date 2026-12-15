@@ -12,7 +12,7 @@ android {
   // (kept for the bindings) out of the app.
   ndkVersion = "30.0.16248370"
   defaultConfig {
-    applicationId = "io.github.yashwanthkamireddi.skykeep"
+    applicationId = "io.github.jecozh.droicloud"
     minSdk = 29
     targetSdk = 36
     // One version for every Skykeep: the desktop's (src-tauri/tauri.conf.json), so a release tag
@@ -46,7 +46,7 @@ android {
     create("verify") {
       initWith(getByName("release"))
       applicationIdSuffix = ".verify"
-      val id = "io.github.yashwanthkamireddi.skykeep.verify"
+      val id = "io.github.jecozh.droicloud.verify"
       resValue("string", "account_type", "$id.account")
       for (s in listOf("reminders", "notes", "photos")) resValue("string", "authority_$s", "$id.$s")
       signingConfig = signingConfigs.getByName("debug")
@@ -59,7 +59,7 @@ android {
     create("fixcheck") {
       initWith(getByName("verify"))
       applicationIdSuffix = ".fixcheck"
-      val id = "io.github.yashwanthkamireddi.skykeep.fixcheck"
+      val id = "io.github.jecozh.droicloud.fixcheck"
       resValue("string", "account_type", "$id.account")
       for (s in listOf("reminders", "notes", "photos")) resValue("string", "authority_$s", "$id.$s")
       matchingFallbacks += listOf("release")

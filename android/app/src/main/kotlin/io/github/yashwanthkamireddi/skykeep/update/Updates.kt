@@ -80,7 +80,7 @@ object Updates {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val busy = Mutex()
 
-  private const val API = "https://api.github.com/repos/YashwanthKamireddi/Skykeep/releases/latest"
+  private const val API = "https://api.github.com/repos/jecozh/DroiCloud/releases/latest"
   private const val DAY_MS = 24 * 60 * 60 * 1000L
   /** After a check that failed on its own: again in a few hours, never sooner (the desktop's rule). */
   private const val AFTER_FAILURE_MS = 3 * 60 * 60 * 1000L

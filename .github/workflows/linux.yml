@@ -346,7 +346,7 @@ jobs:
           # Signed by Skykeep's own key and no other: its certificate's SHA-256, as the README
           # publishes it. apksigner names the signer "Signer #1" or, from build-tools 37,
           # "V3.0 Signer"; the digest line is the same in both.
-          want=610a64506d95da6cce75ff0e40b85902fa41e40d001bba87bf4070fecbf23afb
+          want=771f8119303d9046974e700a30c017a84c2357e470504ab04b4966a727287256
           grep -E "certificate (DN|SHA-256 digest):" "$RUNNER_TEMP/certs.txt"
           got=$(sed -n 's/.*certificate SHA-256 digest: \([0-9a-f]*\).*/\1/p' "$RUNNER_TEMP/certs.txt" | sort -u)
           [ "$got" = "$want" ] || { cat "$RUNNER_TEMP/certs.txt"; echo "::error::signed by '$got', not Skykeep's key"; exit 1; }

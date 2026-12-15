@@ -983,7 +983,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         )
         RowDivider()
         ListRow(stringResource(R.string.main_source_code), chevron = true, onClick = {
-          context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/YashwanthKamireddi/Skykeep")))
+          context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/jecozh/DroiCloud")))
         })
         RowDivider()
         ListRow(stringResource(R.string.report_title), chevron = true, onClick = onReport)

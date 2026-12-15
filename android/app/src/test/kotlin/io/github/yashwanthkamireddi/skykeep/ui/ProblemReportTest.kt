@@ -100,7 +100,7 @@ class ProblemReportTest {
     val report = "Skykeep problem report\nWhat happened: " + "a long story ".repeat(2000) + "\n"
     val url = ProblemReport.issueUrl("iCloud Drive", report, "0.1.58", "Android 16, Pixel 9", "Skykeep report 2026-12-03 21.07.30.zip")
     assertTrue(url.length.toString(), url.length <= 7_500)
-    assertTrue(url, url.startsWith("https://github.com/YashwanthKamireddi/Skykeep/issues/new?template=bug_report.yml&title=iCloud%20Drive%3A%20a%20long"))
+    assertTrue(url, url.startsWith("https://github.com/jecozh/DroiCloud/issues/new?template=bug_report.yml&title=iCloud%20Drive%3A%20a%20long"))
     assertTrue(url, "&version=0.1.58&" in url && "&system=Android%2016%2C%20Pixel%209&" in url)
     val short = ProblemReport.issueUrl("Notes", "What happened: It hangs & stops\n", "0.1.58", "Android", "r.zip")
     assertTrue(short, "&what=It%20hangs%20%26%20stops&" in short)

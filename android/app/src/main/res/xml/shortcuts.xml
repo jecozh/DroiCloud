@@ -9,7 +9,7 @@
         android:shortcutShortLabel="@string/notes_new_note">
         <intent
             android:action="io.github.yashwanthkamireddi.skykeep.NEW_NOTE"
-            android:targetPackage="io.github.yashwanthkamireddi.skykeep"
+            android:targetPackage="io.github.jecozh.droicloud"
             android:targetClass="io.github.yashwanthkamireddi.skykeep.MainActivity" />
     </shortcut>
     <shortcut
@@ -18,7 +18,7 @@
         android:shortcutShortLabel="@string/reminders_new_reminder">
         <intent
             android:action="io.github.yashwanthkamireddi.skykeep.QUICK_ADD_REMINDER"
-            android:targetPackage="io.github.yashwanthkamireddi.skykeep"
+            android:targetPackage="io.github.jecozh.droicloud"
             android:targetClass="io.github.yashwanthkamireddi.skykeep.widgets.QuickReminderActivity" />
     </shortcut>
     <shortcut
@@ -28,7 +28,7 @@
         android:shortcutLongLabel="@string/shortcut_search_notes">
         <intent
             android:action="io.github.yashwanthkamireddi.skykeep.SEARCH_NOTES"
-            android:targetPackage="io.github.yashwanthkamireddi.skykeep"
+            android:targetPackage="io.github.jecozh.droicloud"
             android:targetClass="io.github.yashwanthkamireddi.skykeep.MainActivity" />
     </shortcut>
 </shortcuts>

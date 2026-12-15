@@ -62,7 +62,7 @@ data class Asset(val name: String, val size: Long, val url: String, val digest: 
 data class Release(val version: Version, val apk: Asset, val sums: Asset)
 
 /** Where every release's files are: anything else in a release's list is never downloaded. */
-const val DOWNLOADS = "https://github.com/YashwanthKamireddi/Skykeep/releases/download/"
+const val DOWNLOADS = "https://github.com/jecozh/DroiCloud/releases/download/"
 
 /** The checksum list release.yml publishes beside the APK (linux.yml writes it, with sha256sum). */
 const val SUMS = "SHA256SUMS-android.txt"
