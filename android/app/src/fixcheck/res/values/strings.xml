@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The developer copy (build type fixcheck) is told apart from the real app on the launcher
+     and in Settings; everything else about it is the real app's. -->
+<resources>
+    <string name="app_name" translatable="false">DroiCloud Dev</string>
+</resources>
