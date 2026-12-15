@@ -54,19 +54,6 @@ android {
       // Run on the emulator too, so both engines, where the release keeps only the phones' one.
       ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "x86_64") }
     }
-    // The owner's test copy on their phone: the verify build under the id ".fixcheck", so new
-    // screens update that copy in place and the signed-in real app is never touched.
-    create("fixcheck") {
-      initWith(getByName("verify"))
-      applicationIdSuffix = ".fixcheck"
-      val id = "io.github.jecozh.droicloud.fixcheck"
-      resValue("string", "account_type", "$id.account")
-      for (s in listOf("reminders", "notes", "photos")) resValue("string", "authority_$s", "$id.$s")
-      matchingFallbacks += listOf("release")
-      // The owner's phone is arm64: the developer copy carries only that engine (verify's x86_64
-      // one is for the emulator).
-      ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a") }
-    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
