@@ -40,6 +40,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -122,6 +123,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale as drawScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -164,6 +168,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -927,9 +932,32 @@ internal fun PhotosPage(
 }
 
 /**
+ * Swipe-down-to-close, fed from the photo page up to the overlay: the page's gesture detector
+ * owns deciding a downward one-finger drag is a dismiss (not a page swipe or a pan), then reports
+ * each delta and the release velocity here. Null when no viewer is open.
+ */
+private class PhotoDismiss(val onDelta: (Offset) -> Unit, val onEnd: (Float) -> Unit)
+
+/** How far down (fraction of screen height) a swipe must go to close; buttons fade over it. */
+private const val DISMISS_FRACTION = 0.04f
+
+private val LocalPhotoDismiss = androidx.compose.runtime.staticCompositionLocalOf<PhotoDismiss?> { null }
+
+/**
+ * The live swipe-down drag, read by the viewer: only the PHOTO follows the finger (offset and
+ * scale); the buttons stay put and just fade (`bars`, 1 shown .. 0 gone) with the drag distance.
+ * Lambdas so readers can sample them inside graphicsLayer without recomposing.
+ */
+private class PhotoDrag(val offset: () -> Offset, val scale: () -> Float, val bars: () -> Float)
+
+private val LocalPhotoDrag = androidx.compose.runtime.staticCompositionLocalOf<PhotoDrag?> { null }
+
+/**
  * Overlays a full-screen photo viewer that grows from the tapped thumbnail's screen bounds and
  * shrinks back into them on close (iPhone/Xiaomi style). `bounds` is the thumbnail in root pixels;
- * the content gets a `requestClose` that plays the shrink before `onClosed` fires.
+ * the content gets a `requestClose` that plays the shrink before `onClosed` fires. A swipe down on
+ * the photo drags it with the finger (scaling down, scrim fading) and, past a threshold, shrinks
+ * it back to the thumbnail from exactly where the finger left it.
  */
 @Composable
 private fun ZoomOverlay(
@@ -948,6 +976,14 @@ private fun ZoomOverlay(
   // The rect the photo grows from / shrinks to. Set to the tapped thumb on open; recomputed to the
   // currently-viewed photo's live bounds just before the shrink.
   var target by remember { mutableStateOf(enterBounds) }
+  // Swipe-down-to-close state. `drag` is the live finger offset while open; `closeOffset`/
+  // `closeScale` freeze that transform when a drag crosses the close threshold, so the shrink
+  // begins from exactly where the finger left the photo. `shRef` carries the screen height into
+  // the release callback (which has no access to the constraints).
+  var drag by remember { mutableStateOf(Offset.Zero) }
+  var closeOffset by remember { mutableStateOf(Offset.Zero) }
+  var closeScale by remember { mutableFloatStateOf(1f) }
+  val shRef = remember { floatArrayOf(0f) }
   LaunchedEffect(Unit) { progress.animateTo(1f, androidx.compose.animation.core.tween(300)) }
   val requestClose: () -> Unit = {
     if (!closing) {
@@ -963,34 +999,84 @@ private fun ZoomOverlay(
       }
     }
   }
+  val dismiss = remember {
+    PhotoDismiss(
+      onDelta = { d -> drag += d },
+      onEnd = { velocityY ->
+        val h = shRef[0]
+        val dy = drag.y
+        // A short drag (4% of the screen) or any quick downward flick closes.
+        if (h > 0f && (dy > h * DISMISS_FRACTION || velocityY > 1000f)) {
+          // Past the threshold: freeze the current transform and shrink to the thumbnail from it.
+          val f = (dy / h).coerceIn(0f, 1f)
+          closeOffset = drag
+          closeScale = lerp(1f, 0.82f, f)
+          requestClose()
+        } else {
+          // Not far enough: spring the photo back to full screen.
+          scope.launch {
+            val start = drag
+            Animatable(1f).animateTo(0f, androidx.compose.animation.core.spring()) { drag = start * value }
+          }
+        }
+      },
+    )
+  }
+  // What the viewer reads to move only the photo and fade the buttons. Not tied to `closing`, so
+  // the photo stays where the finger left it while the close is being set up.
+  val photoDrag = remember {
+    PhotoDrag(
+      offset = { drag },
+      scale = { val h = shRef[0]; if (h > 0f) lerp(1f, 0.82f, (drag.y / h).coerceIn(0f, 1f)) else 1f },
+      bars = { val h = shRef[0]; if (h > 0f) 1f - (drag.y / (h * DISMISS_FRACTION)).coerceIn(0f, 1f) else 1f },
+    )
+  }
   val density = LocalDensity.current
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val sw = constraints.maxWidth.toFloat()
     val sh = constraints.maxHeight.toFloat()
+    shRef[0] = sh
     val p = progress.value
-    // A black scrim fades in behind the photo as it grows, out as it shrinks.
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black))
+    // How far the open photo has been swiped down, 0..1 of the screen. Drives the scale-down and
+    // the scrim fade while the finger is on it.
+    val frac = if (sh > 0f) (drag.y / sh).coerceIn(0f, 1f) else 0f
+    val openScale = lerp(1f, 0.82f, frac)
+    // The scrim is opaque while open, fades as the photo is dragged down, and follows the grow/
+    // shrink while opening or closing.
+    val scrimAlpha = if (p >= 1f) 1f - 0.75f * frac else p
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrimAlpha }.background(Color.Black))
     val b = target
     val bmp = heroBitmap()
     val haveHero = b != null && bmp != null && sw > 0f && sh > 0f
+    // Provide swipe-down only while fully open and not already closing.
+    val liveDismiss = if (p >= 1f && !closing) dismiss else null
     if (haveHero) {
       // Crop a single hero image to fill a frame that morphs from the square thumbnail to the
       // photo's fitted rectangle on screen. ContentScale.Crop means: at the start the square frame
       // shows exactly the thumbnail's crop; at the end the frame has the photo's own aspect, so
       // Crop fills it with no crop at all -- identical to the fitted viewer. No black bars, no
-      // squish anywhere between. The real viewer (same pixels once open) is shown only when open.
-      Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (p >= 1f) 1f else 0f }) { content(requestClose) }
+      // squish anywhere between. The real viewer (same pixels once open) is shown only when open,
+      // and follows the dismiss drag (translate + scale down).
+      // The viewer itself moves only its photo with the drag (via LocalPhotoDrag); its buttons
+      // stay put and fade.
+      Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (p >= 1f) 1f else 0f }) {
+        CompositionLocalProvider(LocalPhotoDismiss provides liveDismiss, LocalPhotoDrag provides photoDrag) { content(requestClose) }
+      }
       if (p < 1f) {
         val imgAspect = bmp!!.width.toFloat() / bmp.height.toFloat()
         val screenAspect = sw / sh
         val fitW = if (imgAspect > screenAspect) sw else sh * imgAspect
         val fitH = if (imgAspect > screenAspect) sw / imgAspect else sh
-        val fitL = (sw - fitW) / 2f
-        val fitT = (sh - fitH) / 2f
-        val l = lerp(b!!.left, fitL, p)
-        val t = lerp(b.top, fitT, p)
-        val w = lerp(b.width, fitW, p)
-        val h = lerp(b.height, fitH, p)
+        // The fitted rectangle carries any drag transform frozen when a swipe-down began the
+        // close, so the shrink starts exactly where the finger released the photo.
+        val endW = fitW * closeScale
+        val endH = fitH * closeScale
+        val endL = (sw - endW) / 2f + closeOffset.x
+        val endT = (sh - endH) / 2f + closeOffset.y
+        val l = lerp(b!!.left, endL, p)
+        val t = lerp(b.top, endT, p)
+        val w = lerp(b.width, endW, p)
+        val h = lerp(b.height, endH, p)
         Image(
           bitmap = bmp,
           contentDescription = null,
@@ -1010,7 +1096,9 @@ private fun ZoomOverlay(
         translationX = lerp(b.left, 0f, p)
         translationY = lerp(b.top, 0f, p)
       } else Modifier.graphicsLayer { alpha = p }
-      Box(mod.fillMaxSize()) { content(requestClose) }
+      Box(mod.fillMaxSize()) {
+        CompositionLocalProvider(LocalPhotoDismiss provides liveDismiss, LocalPhotoDrag provides photoDrag) { content(requestClose) }
+      }
     }
   }
 }
@@ -1520,23 +1608,56 @@ private fun AlbumTile(engine: AccountInterface, a: PAlbum, modifier: Modifier, o
 private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: Boolean, onClose: () -> Unit, onPage: (Int) -> Unit = {}, onFlag: (String, PFlag, Boolean, Int?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
+  val photoDrag = LocalPhotoDrag.current
   BackHandler(onBack = onClose)
   FullScreen()
   val pager = rememberPagerState(initialPage = start) { idx.ids.size }
   var bars by remember { mutableStateOf(true) }
+  // Whether the current Live photo's clip is on screen, reported by its page (hides the badge).
+  var livePlaying by remember { mutableStateOf(false) }
   // Report the photo on screen so the overlay can shrink back to the right thumbnail.
   LaunchedEffect(pager.currentPage) { onPage(pager.currentPage) }
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     // Newest-on-the-right, to match the filmstrip: page 0 (newest, taken_at DESC) renders at the
     // right end, and swiping right-to-left walks back in time.
-    HorizontalPager(pager, key = { idx.ids[it] }, beyondViewportPageCount = 1, reverseLayout = true) { page ->
-      Page(engine, idx.ids[page], kind = idx.marks[page].toInt() and 3, current = pager.currentPage == page) { bars = !bars }
+    HorizontalPager(
+      pager, key = { idx.ids[it] }, beyondViewportPageCount = 1, reverseLayout = true,
+      // Swipe-down moves only the photo: it follows the finger and shrinks a little.
+      modifier = Modifier.fillMaxSize().graphicsLayer {
+        val d = photoDrag ?: return@graphicsLayer
+        val o = d.offset(); val s = d.scale()
+        translationX = o.x; translationY = o.y; scaleX = s; scaleY = s
+      },
+    ) { page ->
+      Page(engine, idx.ids[page], kind = idx.marks[page].toInt() and 3, current = pager.currentPage == page, onPlaying = { livePlaying = it }) { bars = !bars }
+    }
+    // The current Live photo's "LIVE" badge: fixed on screen (it does not ride the photo during a
+    // swipe-down), fading with the drag like the buttons, and fading out while the clip plays.
+    val currentLive = (idx.marks.getOrNull(pager.currentPage)?.toInt()?.and(3)) == 2
+    AnimatedVisibility(
+      currentLive && !livePlaying, enter = fadeIn(), exit = fadeOut(),
+      modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = photoDrag?.bars?.invoke() ?: 1f },
+    ) {
+      Box(
+        // The same frosted glass as the tab bar and the viewer's buttons.
+        Modifier.statusBarsPadding().padding(start = 16.dp, top = 74.dp)
+          .clip(RoundedCornerShape(50)).glass(RoundedCornerShape(50), extras).padding(horizontal = 10.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(painterResource(R.drawable.ic_live), contentDescription = stringResource(R.string.photos_live), tint = Color.White, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.width(4.dp))
+          Text(stringResource(R.string.photos_live), style = MaterialTheme.typography.labelMedium, color = Color.White)
+        }
+      }
     }
     val at = pager.currentPage
     val id = idx.ids[at]
     val favorite = (idx.marks[at].toInt() and 4) != 0
     // Top: round back, a centred date pill, and round "more" -- the iPhone Photos layout.
-    AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart)) {
+    // The buttons stay where they are during a swipe-down and only fade with its distance.
+    AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = photoDrag?.bars?.invoke() ?: 1f }) {
       Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1546,7 +1667,7 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
         val taken = Instant.ofEpochSecond(idx.taken[at]).atZone(ZoneId.systemDefault())
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
           Box(
-            Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.42f))
+            Modifier.clip(RoundedCornerShape(50)).glass(RoundedCornerShape(50), extras)
               .padding(horizontal = 24.dp, vertical = 8.dp),
           ) {
             Text(taken.format(Clock.dateAndTime(context, "yMMMd")), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
@@ -1556,7 +1677,7 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
       }
     }
     // Bottom: the filmstrip of thumbnails, then a centred action pill flanked by share and delete.
-    AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+    AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = photoDrag?.bars?.invoke() ?: 1f }) {
       Column(
         Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))).navigationBarsPadding().padding(top = 16.dp, bottom = 8.dp),
       ) {
@@ -1569,7 +1690,7 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
           ViewerButton(R.drawable.ic_share, stringResource(R.string.action_share), { scope.launch { share(context, engine, listOf(id)) } })
           // The middle actions ride one glass pill, as the iPhone groups them.
           Row(
-            Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.42f)).padding(horizontal = 6.dp),
+            Modifier.clip(RoundedCornerShape(50)).glass(RoundedCornerShape(50), extras).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             if (!readOnly) ViewerButton(if (favorite) R.drawable.ic_heart_fill else R.drawable.ic_heart, stringResource(if (favorite) R.string.photos_unfavorite else R.string.photos_favorite), { onFlag(id, PFlag.FAVORITE, !favorite, null) }, bare = true)
@@ -1607,12 +1728,16 @@ private fun Filmstrip(
   // Tell a USER drag apart from a programmatic scroll: isScrollInProgress is true for both, which
   // made the two sides feed each other and judder. interactionSource only fires on a real finger.
   val stripDragged by listState.interactionSource.collectIsDraggedAsState()
-  // While the strip is dragged, EVERY cell shrinks to a plain strip and stays there (the iPhone
+  // The finger owns the strip from the drag's start until its fling has coasted to a stop, as on
+  // the iPhone: a quick swipe keeps gliding after release instead of stopping dead. Only once the
+  // strip is still does it snap to the nearest cell and hand control back to the pager.
+  var stripDriving by remember { mutableStateOf(false) }
+  // While the strip is driven, EVERY cell shrinks to a plain strip and stays there (the iPhone
   // does not grow cells as they fly past). This factor eases the whole strip's growth off as the
   // drag starts (the current square shrinks animatedly) and back on when it settles (the centred
   // cell grows). It multiplies each cell's per-position nearness.
   val growFactor by androidx.compose.animation.core.animateFloatAsState(
-    targetValue = if (stripDragged) 0f else 1f,
+    targetValue = if (stripDriving) 0f else 1f,
     animationSpec = androidx.compose.animation.core.tween(durationMillis = 220),
     label = "strip-grow",
   )
@@ -1628,7 +1753,7 @@ private fun Filmstrip(
   // avoid a feedback loop.
   LaunchedEffect(Unit) {
     snapshotFlow { pagerPos }.collect { pos ->
-      if (!stripDragged) {
+      if (!stripDriving) {
         val whole = pos.toInt().coerceIn(0, (idx.ids.size - 1).coerceAtLeast(0))
         val frac = pos - whole
         listState.scrollToItem(whole, (frac * stepPx).toInt())
@@ -1638,22 +1763,25 @@ private fun Filmstrip(
   // Strip dragged by the finger -> the big image follows live. Guarded on stripDragged so the
   // pager's own scrolls do not loop back.
   LaunchedEffect(Unit) {
-    snapshotFlow { if (stripDragged) centreIndexOf(listState) else -1 }
+    snapshotFlow { if (stripDriving) centreIndexOf(listState) else -1 }
       .collect { centre -> if (centre >= 0 && centre != pager.currentPage) runCatching { pager.scrollToPage(centre) } }
   }
   // Start the strip centred on the opened photo.
   LaunchedEffect(Unit) { listState.scrollToItem(pager.currentPage.coerceAtLeast(0)) }
-  // On release of a strip drag, snap the nearest cell to centre and let it grow. `hasDragged`
-  // guards against running on first composition, which used to snap the pager to cell 0 (newest)
-  // before the strip had scrolled to the opened photo.
-  var hasDragged by remember { mutableStateOf(false) }
-  LaunchedEffect(stripDragged) {
-    if (stripDragged) hasDragged = true
-    else if (hasDragged) {
-      val centre = centreIndexOf(listState)
-      if (centre >= 0) {
-        if (centre != pager.currentPage) runCatching { pager.animateScrollToPage(centre) }
-        listState.animateScrollToItem(centre)
+  // A finger on the strip takes it over.
+  LaunchedEffect(stripDragged) { if (stripDragged) stripDriving = true }
+  // When the strip has stopped moving after a drag (its fling included), snap the nearest cell to
+  // centre, let it grow, and give the strip back to the pager. Waiting for the fling to end is
+  // what lets a fast swipe coast on.
+  LaunchedEffect(Unit) {
+    snapshotFlow { listState.isScrollInProgress to stripDragged }.collect { (scrolling, dragged) ->
+      if (stripDriving && !scrolling && !dragged) {
+        val centre = centreIndexOf(listState)
+        if (centre >= 0) {
+          if (centre != pager.currentPage) runCatching { pager.animateScrollToPage(centre) }
+          runCatching { listState.animateScrollToItem(centre) }
+        }
+        stripDriving = false
       }
     }
   }
@@ -1711,7 +1839,7 @@ private fun FilmstripCell(engine: AccountInterface, id: String, width: Dp, heigh
 }
 
 @Composable
-private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boolean, onTap: () -> Unit) {
+private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boolean, onPlaying: (Boolean) -> Unit = {}, onTap: () -> Unit) {
   // kind: 0 image, 1 video, 2 Live. A video plays from a tap on its play button; a Live photo
   // plays its short clip while held, as the iPhone does, and rests on the still otherwise.
   val video = kind == 1
@@ -1734,9 +1862,14 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
   }
   var videoShown by remember(id) { mutableStateOf(false) }
   var ended by remember(id) { mutableStateOf(false) }
+  // The clip's display aspect (width / height), so its TextureView is fitted like the still.
+  var videoAspect by remember(id) { mutableFloatStateOf(0f) }
   DisposableEffect(player) {
     val listener = object : androidx.media3.common.Player.Listener {
       override fun onRenderedFirstFrame() { videoShown = true }
+      override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+        if (videoSize.width > 0 && videoSize.height > 0) videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+      }
       override fun onPlaybackStateChanged(state: Int) {
         // The iPhone holds the last frame until release: a Live clip plays once and stops there.
         if (state == androidx.media3.common.Player.STATE_ENDED) ended = true
@@ -1776,13 +1909,16 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
   // On release (playing false) reset for the next hold, after the fade-out.
   LaunchedEffect(playing) {
     if (!playing) {
-      kotlinx.coroutines.delay(360)
+      // Wait out the 500ms fade-out before rewinding, so the clip never jumps mid-fade.
+      kotlinx.coroutines.delay(520)
       if (!playing) { player.pause(); player.seekTo(0); videoShown = false; ended = false }
     }
   }
   var scale by remember { mutableFloatStateOf(1f) }
   var offset by remember { mutableStateOf(Offset.Zero) }
   LaunchedEffect(current) { if (!current) { scale = 1f; offset = Offset.Zero } }
+  // Swipe-down-to-close: the overlay supplies the handler while this photo is the open one.
+  val dismiss = LocalPhotoDismiss.current
   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     val f = film
     // Show the clip while held; a Live clip plays once and holds its last frame until release,
@@ -1792,10 +1928,11 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
     // as it comes alive, then settles back as it fades out. Only for Live; a full video hard-cuts.
     val liveAnim by androidx.compose.animation.core.animateFloatAsState(
       targetValue = if (live && showVideo && videoShown) 1f else 0f,
-      animationSpec = androidx.compose.animation.core.tween(durationMillis = if (live && showVideo && videoShown) 280 else 360),
+      // Fade in and out over the same 500ms: long enough to see the still grow into the clip and back.
+      animationSpec = androidx.compose.animation.core.tween(durationMillis = 500),
       label = "live-play",
     )
-    val liveSwell = 1f + 0.05f * liveAnim
+    val liveSwell = 1f + 0.10f * liveAnim
     // The still is always drawn underneath; the player sits on top and the still stays visible
     // until the first video frame actually renders (videoShown), so there is never a black flash.
     run {
@@ -1819,23 +1956,67 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
                 scale = (scale * zoom).coerceIn(1f, 5f)
                 offset = if (scale > 1f) offset + pan else Offset.Zero
               } else awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
+                val down = awaitFirstDown(requireUnconsumed = false)
                 var zoom = 1f
+                // 0 undecided, 1 pinch, 2 swipe-down-to-close, 3 horizontal (left to the pager).
+                var mode = 0
+                val slop = viewConfiguration.touchSlop
+                val tracker = VelocityTracker()
                 while (true) {
                   val event = awaitPointerEvent()
-                  if (event.changes.none { it.pressed }) break
-                  if (event.changes.count { it.pressed } >= 2) {
+                  val pressed = event.changes.count { it.pressed }
+                  if (pressed == 0) break
+                  if (pressed >= 2) {
+                    mode = 1
                     zoom *= event.calculateZoom()
                     scale = zoom.coerceIn(1f, 5f)
                     event.changes.forEach { it.consume() }
+                    continue
+                  }
+                  val change = event.changes.first()
+                  if (mode == 0) {
+                    val dx = change.position.x - down.position.x
+                    val dy = change.position.y - down.position.y
+                    if (abs(dx) > slop || abs(dy) > slop) {
+                      // A downward, vertical-dominant one-finger drag dismisses; anything else
+                      // (sideways) is left unconsumed so the pager turns the page.
+                      mode = if (dismiss != null && dy > 0f && abs(dy) > abs(dx)) 2 else 3
+                    }
+                  }
+                  when (mode) {
+                    2 -> {
+                      tracker.addPosition(change.uptimeMillis, change.position)
+                      dismiss?.onDelta(change.positionChange())
+                      change.consume()
+                    }
+                    3 -> break // hand the horizontal swipe to the pager
                   }
                 }
+                if (mode == 2) dismiss?.onEnd(tracker.calculateVelocity().y)
               }
             }
             .graphicsLayer {
-              // A Live photo's still swells a hair as the clip comes alive; zoom still applies.
-              val s = scale * if (live) liveSwell else 1f
-              scaleX = s; scaleY = s; translationX = offset.x; translationY = offset.y
+              scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
+              // Live: as the clip comes alive the still grows (below) and fades out, while the
+              // video fades in over it; on release the still fades back in and settles.
+              if (live) alpha = 1f - liveAnim
+            }
+            .drawWithContent {
+              // A Live photo's still swells a hair as the clip comes alive, but only INSIDE the
+              // photo's own fitted frame: the frame stays put, the picture grows within it.
+              val pic = picture
+              if (!live || liveSwell <= 1f || pic == null || pic.height == 0) { drawContent(); return@drawWithContent }
+              val ia = pic.width.toFloat() / pic.height
+              val wide = ia > size.width / size.height
+              val fw = if (wide) size.width else size.height * ia
+              val fh = if (wide) size.width / ia else size.height
+              val l = (size.width - fw) / 2f
+              val t = (size.height - fh) / 2f
+              clipRect(l, t, l + fw, t + fh) {
+                drawScale(liveSwell, liveSwell, center) {
+                  this@drawWithContent.drawContent()
+                }
+              }
             },
         )
       }
@@ -1844,55 +2025,80 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
     // a Live photo again and again works; a full video plays the same way from its play button.
     // Keep the player mounted through the fade-out: for Live, until the fade animation reaches 0.
     if (showVideo || (live && liveAnim > 0f)) {
-      // Live fades the clip in/out (liveAnim) and swells with the still; a full video hard-cuts
-      // once its first frame renders.
+      // Live fades the clip in/out (liveAnim) at its normal size -- the video is never enlarged;
+      // a full video hard-cuts once its first frame renders.
       val vidAlpha = if (live) liveAnim else if (videoShown) 1f else 0f
+      // A TextureView, not PlayerView's default SurfaceView: a SurfaceView is its own window layer
+      // and ignores Compose alpha, so the clip popped in at full strength and hid the still's
+      // swell. A TextureView draws inside the layer, so the crossfade really shows. It is sized to
+      // the clip's own aspect (the still's until the clip reports one), as the still is fitted.
+      val pic = picture
+      val aspect = if (videoAspect > 0f) videoAspect else if (pic != null && pic.height > 0) pic.width.toFloat() / pic.height else 0f
       AndroidView(
-        factory = { c ->
-          androidx.media3.ui.PlayerView(c).apply {
-            useController = false
-            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-            this.player = player
-          }
-        },
-        modifier = Modifier.fillMaxSize().graphicsLayer {
-          alpha = vidAlpha
-          if (live) { scaleX = liveSwell; scaleY = liveSwell }
-        },
+        factory = { c -> android.view.TextureView(c).also { player.setVideoTextureView(it) } },
+        onRelease = { player.clearVideoTextureView(it) },
+        modifier = (if (aspect > 0f) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize()).graphicsLayer { alpha = vidAlpha },
       )
     }
-    // The press gesture for a Live photo lives on a transparent layer ABOVE everything, including
-    // the VideoView -- otherwise the VideoView, once it mounts on press, swallows the touch and the
-    // finger-up is never seen. This single detector owns the whole press: play while held, stop on
-    // release; a quick still tap toggles the bars.
-    if (live && f != null) Box(
-      // detectTapGestures cooperates with the HorizontalPager: onPress is granted at once and
-      // released cleanly, so playback starts immediately every time and a left/right swipe still
-      // turns the page. No custom awaitFirstDown racing the pager for the down event.
-      Modifier.fillMaxSize().pointerInput(id, f) {
-        detectTapGestures(
-          onTap = { onTap() },
-          onPress = {
-            playing = true
-            // Hold until release (or cancel if the gesture is claimed for a page swipe).
-            tryAwaitRelease()
-            playing = false
-          },
-        )
+    // Live photo gestures, on a transparent layer ABOVE the VideoView (which would otherwise
+    // swallow the touch once it mounts). One detector owns the press: a quick tap toggles the bars,
+    // a downward swipe closes the viewer, and a hold plays the clip until release. Playback waits
+    // ~100ms before starting, so a swipe-to-close gets the first say instead of being eaten by an
+    // instant play; a horizontal swipe is left for the pager.
+    if (live) Box(
+      Modifier.fillMaxSize().pointerInput(id) {
+        // PointerInputScope is a normal coroutine scope, so withTimeoutOrNull can race the 100ms
+        // delay against a nested restricted awaitPointerEventScope that reads the pointer events.
+        while (true) {
+          val down = awaitPointerEventScope { awaitFirstDown(requireUnconsumed = false) }
+          val slop = viewConfiguration.touchSlop
+          val tracker = VelocityTracker()
+          var mode = 0 // 0 undecided, 2 dismiss, 3 horizontal (pager), 4 hold-to-play, 10 tap
+          // Phase 1: for up to 100ms, see what the finger does before committing to playback.
+          kotlinx.coroutines.withTimeoutOrNull(100L) {
+            awaitPointerEventScope {
+              while (true) {
+                val event = awaitPointerEvent()
+                if (event.changes.none { it.pressed }) { mode = 10; return@awaitPointerEventScope }
+                val change = event.changes.first()
+                val dx = change.position.x - down.position.x
+                val dy = change.position.y - down.position.y
+                if (abs(dx) > slop || abs(dy) > slop) {
+                  mode = if (dismiss != null && dy > 0f && abs(dy) > abs(dx)) 2 else 3
+                  return@awaitPointerEventScope
+                }
+              }
+            }
+          }
+          if (mode == 0) { mode = 4; playing = true } // held still for 100ms: start playing
+          when (mode) {
+            2 -> {
+              awaitPointerEventScope {
+                while (true) {
+                  val event = awaitPointerEvent()
+                  if (event.changes.none { it.pressed }) break
+                  val change = event.changes.first()
+                  tracker.addPosition(change.uptimeMillis, change.position)
+                  dismiss?.onDelta(change.positionChange())
+                  change.consume()
+                }
+              }
+              dismiss?.onEnd(tracker.calculateVelocity().y)
+            }
+            4 -> {
+              awaitPointerEventScope {
+                while (true) { val event = awaitPointerEvent(); if (event.changes.none { it.pressed }) break }
+              }
+              playing = false
+            }
+            10 -> onTap()
+          }
+        }
       },
     )
-    // A Live photo wears the iPhone's "LIVE" badge top-left, hidden while it plays.
-    if (live && !showVideo) Box(
-      Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 52.dp)
-        .background(Color.Black.copy(alpha = 0.32f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_live), contentDescription = stringResource(R.string.photos_live), tint = Color.White, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.photos_live), style = MaterialTheme.typography.labelMedium, color = Color.White)
-      }
-    }
+    // The "LIVE" badge is drawn by the Viewer, not here, so it stays put during a swipe-down and
+    // just fades; this page only reports whether its clip is playing.
+    LaunchedEffect(current, showVideo) { if (current) onPlaying(live && showVideo) }
     if (video && !showVideo) IconButton(onClick = { playing = true }, modifier = Modifier.size(72.dp).background(Color.Black.copy(alpha = 0.4f), CircleShape)) {
       Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.photos_play), tint = Color.White, modifier = Modifier.size(36.dp))
     }
@@ -1905,15 +2111,24 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
  */
 @Composable
 private fun ViewerButton(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, bare: Boolean = false) {
-  Box(
-    modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button).semantics { contentDescription = label },
-    contentAlignment = Alignment.Center,
-  ) {
-    if (bare) {
-      Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-    } else {
-      Box(Modifier.size(42.dp).background(Color.Black.copy(alpha = 0.42f), CircleShape), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+  val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
+  if (bare) {
+    // Inside the action pill: a tight box so the pill's height equals the round buttons beside it
+    // (iPhone proportion). No glass of its own -- it rides the pill's glass.
+    Box(
+      modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button).semantics { contentDescription = label },
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+    }
+  } else {
+    // A round glass button, matching the tab bar / Library controls: a 48dp disc in a 54dp target.
+    Box(
+      modifier.size(54.dp).clip(CircleShape).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button).semantics { contentDescription = label },
+      contentAlignment = Alignment.Center,
+    ) {
+      Box(Modifier.size(48.dp).clip(CircleShape).glass(CircleShape, extras), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
       }
     }
   }
