@@ -86,8 +86,8 @@
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.entry.reminders"
             android:label="@string/launcher_reminders"
-            android:icon="@mipmap/ic_launcher_reminders"
-            android:roundIcon="@mipmap/ic_launcher_reminders_round">
+            android:icon="@mipmap/ic_launcher_reminders_full"
+            android:roundIcon="@mipmap/ic_launcher_reminders_full">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -100,8 +100,8 @@
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.entry.notes"
             android:label="@string/launcher_notes"
-            android:icon="@mipmap/ic_launcher_notes"
-            android:roundIcon="@mipmap/ic_launcher_notes_round">
+            android:icon="@mipmap/ic_launcher_notes_full"
+            android:roundIcon="@mipmap/ic_launcher_notes_full">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -114,7 +114,8 @@
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.entry.photos"
             android:label="@string/launcher_icloud_photos"
-            android:icon="@mipmap/ic_launcher_icloud_photos_full">
+            android:icon="@mipmap/ic_launcher_icloud_photos_full"
+            android:roundIcon="@mipmap/ic_launcher_icloud_photos_full">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
