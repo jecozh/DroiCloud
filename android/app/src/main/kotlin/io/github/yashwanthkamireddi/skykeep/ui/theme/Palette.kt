@@ -56,11 +56,13 @@ object Palette {
     primaryContainer = BLUE, onPrimaryContainer = WHITE,
     secondary = 0xFFB6C3D3, onSecondary = 0xFF202833,
     secondaryContainer = 0xFF2D3643, onSecondaryContainer = 0xFFDCE4EE,
-    background = INK, onBackground = OFF_WHITE,
-    surface = INK, onSurface = OFF_WHITE,
-    surfaceVariant = 0xFF2C3440, onSurfaceVariant = 0xFFB4BDC9,
-    surfaceContainerLowest = 0xFF10141A, surfaceContainerLow = 0xFF1A1F28, surfaceContainer = 0xFF1E242E,
-    surfaceContainerHigh = 0xFF242B35, surfaceContainerHighest = 0xFF29303A,
+    // Pure black behind everything in dark, as the Photos apps have it; the raised surfaces are
+    // neutral greys over it, with no blue cast.
+    background = 0xFF000000, onBackground = OFF_WHITE,
+    surface = 0xFF000000, onSurface = OFF_WHITE,
+    surfaceVariant = 0xFF2C2C2E, onSurfaceVariant = 0xFFB4BDC9,
+    surfaceContainerLowest = 0xFF000000, surfaceContainerLow = 0xFF121212, surfaceContainer = 0xFF1C1C1E,
+    surfaceContainerHigh = 0xFF242426, surfaceContainerHighest = 0xFF2C2C2E,
     outline = 0xFF8A93A0, outlineVariant = 0xFF3B4450,
     error = 0xFFF2B8B5, onError = 0xFF601410, errorContainer = 0xFF8C1D18, onErrorContainer = 0xFFF9DEDC,
     inverseSurface = OFF_WHITE, inverseOnSurface = INK, inversePrimary = BLUE,

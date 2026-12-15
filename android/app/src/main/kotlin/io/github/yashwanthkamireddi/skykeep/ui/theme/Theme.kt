@@ -72,7 +72,7 @@ private val lightExtras = Extras(
   rim = Color(0x14151A22), shadow = Color(0x26000000),
 )
 private val darkExtras = Extras(
-  separator = Color(0x21EEF2F7), fill = Color(0x1AEEF2F7), frost = Color(0xF71E242E),
+  separator = Color(0x21EEF2F7), fill = Color(0x1AEEF2F7), frost = Color(0xF71C1C1E),
   rim = Color(0x1FEEF2F7), shadow = Color(0x66000000),
 )
 

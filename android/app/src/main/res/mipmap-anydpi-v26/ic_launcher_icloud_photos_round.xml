@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iCloud Photos launcher icon: the official App Store flower on a dark tile. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_icloud_photos_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_icloud_photos_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_photos_monochrome" />
+</adaptive-icon>

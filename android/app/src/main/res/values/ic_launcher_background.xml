@@ -2,4 +2,6 @@
 <resources>
     <!-- Behind the logo in the launcher's mask: its tile's porcelain tone (packaging/icons/make.py). -->
     <color name="ic_launcher_background">#EEEDEB</color>
+    <!-- Behind the dark iCloud Photos tile, so its desktop icon reads as the dark variant. -->
+    <color name="ic_launcher_icloud_photos_background">#0B0B10</color>
 </resources>

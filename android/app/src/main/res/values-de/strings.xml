@@ -31,6 +31,7 @@
     <string name="action_edit">Bearbeiten</string>
     <string name="action_search">Suchen</string>
     <string name="shortcut_search_notes">Notizen durchsuchen</string>
+    <string name="photos_search_soon">Suche ist noch nicht verfügbar</string>
     <string name="action_back">Zurück</string>
     <string name="action_close">Schließen</string>
     <string name="action_continue">Weiter</string>
@@ -378,6 +379,8 @@
     <string name="photos_upload_result">%1$s %2$s</string>
     <string name="photos_scroll_by_date">Nach Datum blättern</string>
     <string name="photos_select">Auswählen</string>
+    <string name="photos_filter">Filtern</string>
+    <string name="photos_more">Weitere Optionen</string>
     <string name="photos_video">Video</string>
     <string name="photos_photo">Foto</string>
     <string name="photos_favorite">Favorit</string>
@@ -665,6 +668,7 @@
     <string name="launcher_notes">Skykeep Notizen</string>
     <string name="launcher_reminders">Skykeep Erinnerungen</string>
     <string name="launcher_photos">Skykeep Fotos</string>
+    <string name="launcher_icloud_photos">iCloud Fotos</string>
     <string name="launcher_drive">Skykeep Drive</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->

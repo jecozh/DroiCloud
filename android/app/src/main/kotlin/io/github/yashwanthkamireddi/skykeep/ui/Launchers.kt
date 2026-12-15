@@ -1,8 +1,8 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
 /**
- * Each app's own launcher entry (the activity-aliases in AndroidManifest.xml) names its app in
- * this meta-data; MainActivity reads it from the entry that opened it.
+ * Each app's own launcher entry (an activity in AndroidManifest.xml, see EntryActivities.kt)
+ * names its app in this meta-data; MainActivity reads it from the entry that opened it.
  */
 const val LAUNCHER_APP = "io.github.yashwanthkamireddi.skykeep.APP"
 

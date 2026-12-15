@@ -48,7 +48,8 @@ private fun welcomed(context: Context) =
 private fun markWelcomed(context: Context) =
   context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("welcomed", true).apply()
 
-class MainActivity : ComponentActivity() {
+/** The app's screens. Open so each launcher entry can be its own task (see EntryActivities.kt). */
+open class MainActivity : ComponentActivity() {
   private var widgetLaunch by mutableStateOf<WidgetLaunchTarget?>(null)
   private var appLaunch by mutableStateOf<AppLaunch?>(null)
 

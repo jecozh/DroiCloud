@@ -31,6 +31,7 @@
     <string name="action_edit">編輯</string>
     <string name="action_search">搜尋</string>
     <string name="shortcut_search_notes">搜尋備忘錄</string>
+    <string name="photos_search_soon">搜尋功能暫不可用</string>
     <string name="action_back">返回</string>
     <string name="action_close">關閉</string>
     <string name="action_continue">繼續</string>
@@ -347,7 +348,7 @@
     <string name="photos_both_libraries">兩個圖庫</string>
     <string name="photos_personal_library">個人圖庫</string>
     <string name="photos_shared_library">共享圖庫</string>
-    <string name="photos_span">%1$s – %2$s</string>
+    <string name="photos_span">%1$s 至 %2$s</string>
     <string name="photos_show_hidden">顯示已隱藏的項目</string>
     <string name="photos_show_hidden_detail">已隱藏的照片在你解鎖前會保持隱藏。</string>
     <string name="photos_upload_unreadable">無法讀取這些項目來上傳。</string>
@@ -367,6 +368,8 @@
     <string name="photos_upload_result">%1$s%2$s</string>
     <string name="photos_scroll_by_date">依日期捲動</string>
     <string name="photos_select">選取</string>
+    <string name="photos_filter">篩選</string>
+    <string name="photos_more">更多選項</string>
     <string name="photos_video">影片</string>
     <string name="photos_photo">照片</string>
     <string name="photos_favorite">加入喜好項目</string>
@@ -622,6 +625,7 @@
     <string name="launcher_notes">Skykeep備忘錄</string>
     <string name="launcher_reminders">Skykeep提醒事項</string>
     <string name="launcher_photos">Skykeep照片</string>
+    <string name="launcher_icloud_photos">iCloud 照片</string>
     <string name="launcher_drive">Skykeep雲碟</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->

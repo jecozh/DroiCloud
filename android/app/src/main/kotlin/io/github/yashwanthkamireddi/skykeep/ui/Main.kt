@@ -9,8 +9,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.selection.toggleable
 import io.github.yashwanthkamireddi.skykeep.ui.theme.mark
@@ -133,7 +136,23 @@ fun MainScreens(
   // Kept through a rotation or a light/dark switch (Android rebuilds the screen for both).
   var tab by rememberSaveable { mutableStateOf(Tab.Home) }
   var page by rememberSaveable { mutableStateOf<Page?>(null) }
+  // The iCloud Photos icon opens a photo-only task: just the Photos and Collections tabs, no
+  // Home or the other apps. photoCollections is the tab shown in that task.
+  var photoOnly by rememberSaveable { mutableStateOf(false) }
+  var photoCollections by rememberSaveable { mutableStateOf(false) }
+  // While photos are selected the photo-only app hides its tab bar, as the Photos app does.
+  var photoSelecting by remember { mutableStateOf(false) }
+  var photoSearch by rememberSaveable { mutableStateOf(false) }
+  var photoZoom by rememberSaveable { mutableStateOf(Zoom.All) }
+  var photoAtEarliest by remember { mutableStateOf(false) }
+  // Away from the newest photos the tabs fold into a round button; a tap opens them again.
+  var photoTabsOpen by remember { mutableStateOf(false) }
+  // Counts requests to jump to the newest photos (Photos tab tapped again, a grouping tapped);
+  // `photoZoomHold` keeps the grouping bar up after such a jump until the next scroll.
+  var photoJump by remember { mutableStateOf(0) }
+  var photoZoomHold by remember { mutableStateOf(false) }
   var pendingReminderTarget by remember { mutableStateOf<io.github.yashwanthkamireddi.skykeep.widgets.WidgetLaunchTarget?>(null) }
+  LaunchedEffect(tab) { if (tab != Tab.Photos) { photoCollections = false; photoSelecting = false; photoSearch = false } }
   LaunchedEffect(widgetLaunch?.id) {
     val target = widgetLaunch ?: return@LaunchedEffect
     tab = Tab.Reminders
@@ -143,15 +162,23 @@ fun MainScreens(
   }
   // What a launcher shortcut asked of Notes, until Notes has done it.
   var notesAsk by remember { mutableStateOf<AppLaunch?>(null) }
-  // Opened from an app's own launcher entry: that app, whatever was open before.
+  // Opened from an app's own launcher entry: that app, whatever was open before. The iCloud
+  // Photos entry gets its own two-tab app, open at the library.
   LaunchedEffect(appLaunch?.id) {
     val launch = appLaunch ?: return@LaunchedEffect
-    tabFor(launch.app)?.let { tab = it; page = null }
+    when (launch.app) {
+      "photos" -> { tab = Tab.Photos; photoOnly = true; photoCollections = false; page = null }
+      else -> {
+        tabFor(launch.app)?.let { tab = it; page = null }
+        photoOnly = false; photoCollections = false
+      }
+    }
     if (launch.ask != null) notesAsk = launch
     onAppLaunchConsumed()
   }
-  // Back goes up one level: a page to Home, another tab to Home, then out of the app.
-  androidx.activity.compose.BackHandler(enabled = page != null || tab != Tab.Home) { if (page != null) page = null else tab = Tab.Home }
+  // Back goes up one level: a page to Home, another tab to Home, then out of the app. In the
+  // photo-only task there is no Home: PhotosPage handles its own subpages, then back exits.
+  androidx.activity.compose.BackHandler(enabled = !photoOnly && (page != null || tab != Tab.Home)) { if (page != null) page = null else tab = Tab.Home }
   var asked by remember { mutableLongStateOf(0L) }
   val account = remember { phoneAccount(context) }
   val sync = rememberSyncView(account, asked)
@@ -162,14 +189,27 @@ fun MainScreens(
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
       // What the floating bar covers at the foot: lists scroll their last rows clear of it.
       val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-      val barSpace = if (full.value) 0.dp else TAB_BAR_HEIGHT + 12.dp + nav
+      val tabsHidden = photoOnly && photoSelecting
+      val barSpace = if (full.value) 0.dp else if (tabsHidden) nav else TAB_BAR_HEIGHT + 12.dp + nav
       androidx.compose.runtime.CompositionLocalProvider(LocalBottomBar provides barSpace) {
         // Tabs change in place, with a short fade (each keeps where it was, as iOS's tabs do);
         // a page from Home slides over it and back.
         androidx.compose.animation.Crossfade(tab, animationSpec = io.github.yashwanthkamireddi.skykeep.ui.theme.finite(io.github.yashwanthkamireddi.skykeep.ui.theme.Motion.fade()), label = "tab") { shown ->
           when (shown) {
             Tab.Notes -> AppTheme(Palette.App.Notes) { NotesPage(engine, notesAsk) { notesAsk = null } }
-            Tab.Photos -> PhotosPage(engine)
+            Tab.Photos -> PhotosPage(
+              engine,
+              collections = photoCollections,
+              onCollectionsChange = { photoCollections = it },
+              standalone = photoOnly,
+              onSelectionChange = { photoSelecting = it },
+              search = photoSearch,
+              onSearchChange = { photoSearch = it },
+              zoom = photoZoom,
+              onZoomChange = { photoZoom = it },
+              onAtEarliest = { photoAtEarliest = it; photoTabsOpen = false }, onScrollStart = { photoTabsOpen = false; photoZoomHold = false },
+              jumpToNewest = photoJump,
+            )
             Tab.Drive -> DrivePage(engine)
             Tab.Reminders -> RemindersPage(
               engine = engine,
@@ -189,9 +229,23 @@ fun MainScreens(
           }
         }
       }
-      if (!full.value) TabBar(tab, Modifier.align(Alignment.BottomCenter)) { t ->
-        if (t != tab) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-        tab = t; page = null
+      if (!full.value && !tabsHidden) {
+        if (photoOnly) PhotoTabBar(
+          photoCollections, Modifier.align(Alignment.BottomCenter),
+          atEarliest = (photoAtEarliest || photoZoomHold) && !photoTabsOpen, zoom = photoZoom,
+          onZoom = { photoZoom = it; photoZoomHold = true; photoJump++ },
+          onExpand = { photoTabsOpen = true },
+          onSearch = { photoCollections = false; photoSearch = true },
+        ) { toCollections ->
+          if (toCollections != photoCollections) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+          // Photos tapped while it is already showing: back to the newest photos.
+          if (!toCollections && !photoCollections) { photoJump++; photoZoomHold = false }
+          photoCollections = toCollections
+        } else TabBar(tab, Modifier.align(Alignment.BottomCenter)) { t ->
+          if (t != tab) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+          if (t == tab && t == Tab.Photos && !photoCollections) photoJump++
+          tab = t; page = null
+        }
       }
     }
   }
@@ -232,6 +286,92 @@ private fun TabBar(selected: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
           stringResource(t.label), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
           color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+      }
+    }
+  }
+}
+
+/**
+ * The photo-only app's bar: exactly the two tabs the Photos launcher has, Library and
+ * Collections, in the same frosted capsule as the full bar. `selected` is whether Collections
+ * is showing.
+ */
+@Composable
+private fun PhotoTabBar(
+  selected: Boolean, modifier: Modifier, atEarliest: Boolean, zoom: Zoom,
+  onZoom: (Zoom) -> Unit, onExpand: () -> Unit, onSearch: () -> Unit, onSelect: (Boolean) -> Unit,
+) {
+  // The Gallery app's floating bar: a compact frosted capsule "Photos | Albums" and, apart from
+  // it, a round search button. Both float over the photos rather than filling the width.
+  val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
+  // No accent colour, as the iPhone and Xiaomi's Gallery: the chosen tab is the plain ink on a
+  // faint lit lozenge, the others the same ink dimmed.
+  val colour = MaterialTheme.colorScheme.onSurface
+  val shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
+  val context = LocalContext.current
+  Box(modifier, contentAlignment = Alignment.BottomCenter) {
+    // A soft dark fade under the bar, so photos never run into its edge.
+    Box(
+      Modifier.fillMaxWidth().height(120.dp).background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))),
+      ),
+    )
+    Row(Modifier.navigationBarsPadding().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      // At the earliest photos the switch takes the tab capsule's place, as on the iPhone: the
+      // albums button on its left, search on its right.
+      val zooming = atEarliest && !selected
+      if (zooming) {
+        Box(
+          Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).glass(androidx.compose.foundation.shape.CircleShape, extras)
+            .clickable(onClick = onExpand)
+            .semantics { contentDescription = context.getString(R.string.app_photos) },
+          contentAlignment = Alignment.Center,
+        ) {
+          // The tabs folded up: the Photos tab's mark; a tap unfolds "Photos | Albums".
+          Icon(painterResource(R.drawable.ic_photos), contentDescription = null, tint = colour, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        ZoomBar(zoom, Modifier, onZoom)
+      } else SlidingPickRow(
+        // One lens slides between the tabs rather than each lighting on its own.
+        selected, colour, 26.dp,
+        Modifier.glass(shape, extras).padding(horizontal = 6.dp, vertical = 4.dp)
+          .selectableGroup(),
+      ) {
+        for (collections in listOf(false, true)) {
+          val on = collections == selected
+          val lozenge by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, io.github.yashwanthkamireddi.skykeep.ui.theme.motion(io.github.yashwanthkamireddi.skykeep.ui.theme.Motion.effect()), label = "photo-tab-on")
+          // Xiaomi's Gallery tab: the icon over a small label, centred, in a tall lozenge.
+          val ink = colour.copy(alpha = 0.6f + 0.4f * lozenge)
+          androidx.compose.foundation.layout.Column(
+            Modifier.spot(collections).widthIn(min = 72.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+              .selectable(selected = on, role = Role.Tab, onClick = { onSelect(collections) })
+              .padding(horizontal = 18.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Icon(
+              painterResource(if (collections) R.drawable.ic_albums_star else R.drawable.ic_photos), contentDescription = null,
+              tint = ink, modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+              stringResource(if (collections) R.string.photos_albums else R.string.app_photos),
+              style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+              fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+              maxLines = 1, overflow = TextOverflow.Ellipsis, color = ink,
+            )
+          }
+        }
+      }
+      Spacer(Modifier.width(12.dp))
+      Box(
+        // As tall as the tab capsule beside it, as in Xiaomi's Gallery.
+        Modifier.size(if (zooming) 48.dp else 56.dp).clip(androidx.compose.foundation.shape.CircleShape).glass(androidx.compose.foundation.shape.CircleShape, extras)
+          .clickable(onClick = onSearch)
+          .semantics { contentDescription = context.getString(R.string.action_search) },
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
       }
     }
   }

@@ -41,6 +41,7 @@
     <string name="action_edit">Edit</string>
     <string name="action_search">Search</string>
     <string name="shortcut_search_notes">Search Notes</string>
+    <string name="photos_search_soon">Search is not available yet</string>
     <string name="action_back">Back</string>
     <string name="action_close">Close</string>
     <string name="action_continue">Continue</string>
@@ -410,6 +411,14 @@
     <string name="photos_shared_library">Shared Library</string>
     <!-- The months a grid covers: "July – October 2026". -->
     <string name="photos_span">%1$s – %2$s</string>
+    <string name="photos_search_hint_short">Search photos</string>
+    <string name="photos_search_hint">Search by name, caption, keyword, year or month</string>
+    <string name="photos_search_none">No photos found</string>
+    <string name="photos_newest_bottom">Newest photos at the bottom</string>
+    <string name="photos_years">Years</string>
+    <string name="photos_months">Months</string>
+    <string name="photos_days">Days</string>
+    <string name="photos_all">All</string>
     <string name="photos_show_hidden">Show Hidden</string>
     <string name="photos_show_hidden_detail">Hidden photos stay hidden until you unlock them.</string>
     <string name="photos_upload_unreadable">These couldn\'t be read to upload.</string>
@@ -430,6 +439,8 @@
     <string name="photos_upload_result">%1$s %2$s</string>
     <string name="photos_scroll_by_date">Scroll by date</string>
     <string name="photos_select">Select</string>
+    <string name="photos_filter">Filter</string>
+    <string name="photos_more">More options</string>
     <string name="photos_video">Video</string>
     <string name="photos_photo">Photo</string>
     <string name="photos_favorite">Favorite</string>
@@ -443,6 +454,9 @@
     <string name="photos_albums">Albums</string>
     <string name="photos_shared_albums">Shared Albums</string>
     <string name="photos_play">Play</string>
+    <string name="photos_live">Live</string>
+    <string name="photos_info">Info</string>
+    <string name="photos_adjust">Adjust</string>
     <plurals name="photos_items">
     <item quantity="one">%1$d item</item>
     <item quantity="other">%1$d items</item>
@@ -741,6 +755,7 @@
     <string name="launcher_notes">Skykeep Notes</string>
     <string name="launcher_reminders">Skykeep Reminders</string>
     <string name="launcher_photos">Skykeep Photos</string>
+    <string name="launcher_icloud_photos">iCloud Photos</string>
     <string name="launcher_drive">Skykeep Drive</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->

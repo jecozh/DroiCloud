@@ -62,6 +62,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
@@ -402,6 +406,146 @@ fun Modifier.frost(shape: androidx.compose.ui.graphics.Shape, extras: io.github.
   this.shadow(18.dp, shape, ambientColor = extras.shadow, spotColor = extras.shadow)
     .background(extras.frost, shape)
     .border(1.dp, extras.rim, shape)
+
+/**
+ * Lighter chrome for controls that float over photos (the Photos tabs, Select, the zoom
+ * switch): the frost tint kept to about half, so the photos show through, and a rim lit from
+ * above that fades down its sides, the way a glass edge catches light. No live blur.
+ */
+fun Modifier.glass(
+  shape: androidx.compose.ui.graphics.Shape,
+  extras: io.github.yashwanthkamireddi.skykeep.ui.theme.Extras,
+  // The white mist over the frost; a pane that must read over photos takes more.
+  mist: Float = 0.06f,
+  // A large see-through pane leaves it out: the shadow shows through its own glass as a band.
+  lifted: Boolean = true,
+): Modifier =
+  (if (lifted) this.shadow(10.dp, shape, ambientColor = extras.shadow, spotColor = extras.shadow) else this)
+    .background(extras.frost.copy(alpha = 0.52f), shape)
+    .background(Color.White.copy(alpha = mist), shape)
+    .border(1.dp, GlassRim, shape)
+
+/** The glass edge: lit along the top, faint down the sides, a little light again at the foot. */
+val GlassRim: androidx.compose.ui.graphics.Brush =
+  androidx.compose.ui.graphics.Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.16f)),
+  )
+
+/**
+ * The chosen item inside glass chrome (a tab, a zoom step): a milkier pane of the same glass,
+ * frosted thicker than the bar around it, with its own faint lit edge. `on` 0..1 fades it.
+ */
+fun Modifier.glassPick(shape: androidx.compose.ui.graphics.Shape, ink: Color, on: Float): Modifier =
+  if (on <= 0f) this
+  else this.background(ink.copy(alpha = 0.20f * on), shape)
+    .background(Color.White.copy(alpha = 0.08f * on), shape)
+    .border(
+      1.dp,
+      androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.30f * on), Color.White.copy(alpha = 0.04f * on)),
+      ),
+      shape,
+    )
+
+/** Where each choice of a [SlidingPickRow] sits, so its lens knows where to slide. */
+class SlidingPick internal constructor() {
+  internal val spots = androidx.compose.runtime.mutableStateMapOf<Any, androidx.compose.ui.geometry.Rect>()
+
+  /** Marks one choice; put it first on the choice's modifier, so it covers the whole choice. */
+  fun Modifier.spot(key: Any): Modifier = this.then(
+    Modifier.onPlaced { c ->
+      spots[key] = androidx.compose.ui.geometry.Rect(c.positionInParent(), c.size.toSize())
+    },
+  )
+}
+
+/**
+ * A row of choices with one lens of glass under the chosen one that slides to the next, as
+ * iOS 26's tab bar and FlClash's dock do: it springs across with a little overshoot, and
+ * stretches along its way and thins a touch while it moves fast, settling round at rest.
+ * Jumps straight there when animations are off. `corner` is clamped to half the lens's height.
+ */
+@Composable
+fun SlidingPickRow(
+  selected: Any,
+  ink: Color,
+  corner: Dp,
+  modifier: Modifier = Modifier,
+  content: @Composable SlidingPick.() -> Unit,
+) {
+  val pick = remember { SlidingPick() }
+  val reduced = reducedMotion()
+  val x = remember { androidx.compose.animation.core.Animatable(0f) }
+  val w = remember { androidx.compose.animation.core.Animatable(0f) }
+  var band by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+  val target = pick.spots[selected]
+  LaunchedEffect(selected, target, reduced) {
+    val t = target ?: return@LaunchedEffect
+    band = t
+    if (w.value == 0f || reduced) {
+      x.snapTo(t.left); w.snapTo(t.width)
+    } else kotlinx.coroutines.coroutineScope {
+      launch { x.animateTo(t.left, androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = 420f)) }
+      launch { w.animateTo(t.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 420f)) }
+    }
+  }
+  val cornerPx = with(androidx.compose.ui.platform.LocalDensity.current) { corner.toPx() }
+  val rimPx = with(androidx.compose.ui.platform.LocalDensity.current) { 1.dp.toPx() }
+  Box(modifier) {
+    Box(
+      Modifier.matchParentSize().drawBehind {
+        if (w.value <= 0f) return@drawBehind
+        // Faster means longer and flatter, up to a quarter, as a drop of liquid pulled along.
+        val s = (kotlin.math.abs(x.velocity) / 5000f).coerceIn(0f, 0.25f)
+        val ww = w.value * (1f + s)
+        val hh = band.height * (1f - s * 0.35f)
+        val left = x.value + w.value / 2f - ww / 2f
+        val top = band.top + band.height / 2f - hh / 2f
+        val r = androidx.compose.ui.geometry.CornerRadius(minOf(cornerPx, hh / 2f))
+        val at = Offset(left, top)
+        val size = androidx.compose.ui.geometry.Size(ww, hh)
+        drawRoundRect(ink.copy(alpha = 0.20f), at, size, r)
+        drawRoundRect(Color.White.copy(alpha = 0.08f), at, size, r)
+        drawRoundRect(
+          androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.04f)), startY = top, endY = top + hh,
+          ),
+          Offset(left + rimPx / 2f, top + rimPx / 2f),
+          androidx.compose.ui.geometry.Size(ww - rimPx, hh - rimPx),
+          androidx.compose.ui.geometry.CornerRadius(minOf(cornerPx, hh / 2f) - rimPx / 2f),
+          style = androidx.compose.ui.graphics.drawscope.Stroke(rimPx),
+        )
+      },
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) { pick.content() }
+  }
+}
+
+/**
+ * A pop-up menu in the same glass as the controls that open it: the frost kept thick enough
+ * for its words to read over photos, the lit rim, rounded corners. Anchor it in a Box with
+ * the button that opens it, so it drops from that button.
+ */
+@Composable
+fun GlassMenu(
+  expanded: Boolean,
+  onDismissRequest: () -> Unit,
+  offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 8.dp),
+  content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+  val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
+  androidx.compose.material3.DropdownMenu(
+    expanded = expanded,
+    onDismissRequest = onDismissRequest,
+    offset = offset,
+    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+    containerColor = extras.frost.copy(alpha = 0.80f),
+    tonalElevation = 0.dp,
+    shadowElevation = 12.dp,
+    border = androidx.compose.foundation.BorderStroke(1.dp, GlassRim),
+    content = content,
+  )
+}
 
 /**
  * One level of a stack (folders, a folder, a note): going deeper slides the new level in from

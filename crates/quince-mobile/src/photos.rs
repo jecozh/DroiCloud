@@ -59,6 +59,11 @@ pub enum PView {
     Shared {
         zone: String,
     },
+    /// What the person typed in Search: the photos whose name, title, caption, keywords, or the
+    /// year and month taken, hold every word (hidden and deleted photos are never searched).
+    Query {
+        text: String,
+    },
 }
 
 /// A shared album, as the collections list shows it.
@@ -194,6 +199,7 @@ fn source(v: PView) -> Source {
         PView::Portrait => Source::View(View::Portrait),
         PView::Album { id } => Source::Album(id),
         PView::Shared { zone } => Source::Shared(zone),
+        PView::Query { text } => Source::Query(text),
     }
 }
 

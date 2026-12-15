@@ -54,6 +54,16 @@ android {
       // Run on the emulator too, so both engines, where the release keeps only the phones' one.
       ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "x86_64") }
     }
+    // The owner's test copy on their phone: the verify build under the id ".fixcheck", so new
+    // screens update that copy in place and the signed-in real app is never touched.
+    create("fixcheck") {
+      initWith(getByName("verify"))
+      applicationIdSuffix = ".fixcheck"
+      val id = "io.github.yashwanthkamireddi.skykeep.fixcheck"
+      resValue("string", "account_type", "$id.account")
+      for (s in listOf("reminders", "notes", "photos")) resValue("string", "authority_$s", "$id.$s")
+      matchingFallbacks += listOf("release")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -118,6 +128,9 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
+  // ExoPlayer for video and Live-photo playback: VideoView could not be replayed reliably.
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.ui)
   // Home screen widgets (Material 3 / Android 15 Glance)
   implementation(libs.androidx.glance.appwidget)
   implementation(libs.androidx.glance.material3)
