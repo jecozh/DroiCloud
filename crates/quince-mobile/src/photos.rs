@@ -115,6 +115,8 @@ pub struct PIndex {
     pub ids: Vec<String>,
     pub taken: Vec<i64>,
     pub marks: Vec<u8>,
+    /// Each photo's shape, width over height times a thousand (1000 is square).
+    pub aspects: Vec<u16>,
 }
 
 /// One photo's details, for the viewer.
@@ -371,6 +373,7 @@ impl Account {
             ids: index.ids,
             taken: index.keys,
             marks: index.marks,
+            aspects: index.aspects,
         })
     }
 

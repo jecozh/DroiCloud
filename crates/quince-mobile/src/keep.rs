@@ -114,6 +114,41 @@ impl Account {
             .collect())
     }
 
+    /// [`Self::keep_photos_due`] for the hidden photos alone: kept only inside the app, never
+    /// where other apps see them.
+    pub fn keep_hidden_due(
+        &self,
+        limit: u32,
+        skip: Vec<String>,
+    ) -> Result<Vec<KPhoto>, EngineError> {
+        let (lock, _) = self.library()?;
+        let photos = crate::runtime()
+            .block_on(async {
+                lock.lock()
+                    .await
+                    .pending_hidden_for(PHONE_PHOTOS, limit as usize, &skip)
+            })
+            .map_err(failed)?;
+        Ok(photos
+            .iter()
+            .map(|p| KPhoto {
+                name: name_of(p),
+                id: p.id.clone(),
+                taken_at: p.taken_at,
+                video: p.kind == Kind::Video,
+                size: p.size,
+            })
+            .collect())
+    }
+
+    /// The photos with a copy kept whose photo is hidden now (here or on another device).
+    pub fn keep_hidden_copies(&self) -> Result<Vec<String>, EngineError> {
+        let (lock, _) = self.library()?;
+        crate::runtime()
+            .block_on(async { lock.lock().await.hidden_copied(PHONE_PHOTOS) })
+            .map_err(failed)
+    }
+
     /// How many photos have a copy kept on the phone, of all there are to keep.
     pub fn keep_photos_count(&self) -> Result<KCount, EngineError> {
         let (lock, _) = self.library()?;

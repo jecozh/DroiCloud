@@ -89,14 +89,45 @@ impl Library {
         limit: usize,
         skip: &[String],
     ) -> Result<Vec<Photo>> {
+        self.pending_where(source, wanted(hidden), limit, skip)
+    }
+
+    /// [`Self::pending_for`] for the hidden photos alone (none in Recently Deleted): the phone
+    /// keeps theirs apart, where only the app reads them.
+    pub fn pending_hidden_for(
+        &self,
+        source: &str,
+        limit: usize,
+        skip: &[String],
+    ) -> Result<Vec<Photo>> {
+        self.pending_where(source, "deleted = 0 AND hidden = 1", limit, skip)
+    }
+
+    /// The items of `source` with a copy whose photo is hidden now: hidden here or on another
+    /// device since it was copied.
+    pub fn hidden_copied(&self, source: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT b.item FROM backup_files b JOIN photos ON photos.id = b.item
+             WHERE b.source = ?1 AND b.part = '{ORIGINAL}' AND photos.hidden = 1"
+        ))?;
+        let rows = stmt.query_map([source], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn pending_where(
+        &self,
+        source: &str,
+        wanted: &str,
+        limit: usize,
+        skip: &[String],
+    ) -> Result<Vec<Photo>> {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {COLUMNS} FROM photos
-             WHERE {} AND NOT EXISTS (SELECT 1 FROM backup_files b
+             WHERE {wanted} AND NOT EXISTS (SELECT 1 FROM backup_files b
                                       WHERE b.source = ?2 AND b.item = photos.id
                                         AND b.part = '{ORIGINAL}')
              ORDER BY taken_at DESC, id
-             LIMIT ?1",
-            wanted(hidden)
+             LIMIT ?1"
         ))?;
         let rows = stmt.query_map(params![(limit + skip.len()) as i64, source], row_to_photo)?;
         let mut out = Vec::new();
@@ -418,6 +449,39 @@ mod tests {
         assert!(lib.backup_files().unwrap().iter().all(|f| f.item != "new"));
         lib.backup_clear().unwrap();
         assert!(lib.backup_files().unwrap().is_empty());
+    }
+
+    /// The phone's hidden photos are waited on apart, and a copy whose photo became hidden is
+    /// found, so it can be taken out of where other apps see it.
+    #[test]
+    fn hidden_photos_are_waited_on_and_found_apart() {
+        let mut lib = Library::in_memory().unwrap();
+        let mut hidden = photo("hidden", 50);
+        hidden.hidden = true;
+        let mut gone = photo("gone", 60);
+        gone.deleted = true;
+        gone.hidden = true;
+        lib.put_photos(&[photo("plain", 90), hidden, gone]).unwrap();
+        let due = |lib: &Library| {
+            lib.pending_hidden_for(PHONE_PHOTOS, 10, &[])
+                .unwrap()
+                .into_iter()
+                .map(|p| p.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(due(&lib), ["hidden"]);
+        let kept = |item: &str| Copied {
+            source: PHONE_PHOTOS.into(),
+            item: item.into(),
+            part: ORIGINAL.into(),
+            path: format!("internal:normal/{item}"),
+            size: 1,
+            version: None,
+        };
+        lib.backup_copied(&[kept("plain"), kept("hidden")]).unwrap();
+        assert!(due(&lib).is_empty());
+        assert_eq!(lib.hidden_copied(PHONE_PHOTOS).unwrap(), ["hidden"]);
+        assert!(lib.hidden_copied(PHOTOS).unwrap().is_empty(), "another source's copies apart");
     }
 
     /// A download of the library or an album, read a page at a time, takes every photo once

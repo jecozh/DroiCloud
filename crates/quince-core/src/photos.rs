@@ -1247,9 +1247,24 @@ pub struct PhotoIndex {
     /// Each one's kind and marks, packed: bits 0–1 the kind (0 image, 1 video, 2 Live), bit 2
     /// a favorite, bits 3–5 its stars.
     pub marks: Vec<u8>,
+    /// Each one's shape, width over height times a thousand (1000 is square, 1333 a landscape
+    /// 4:3, 750 a portrait 3:4); a photo with no size known counts as square. What a grid that
+    /// keeps the photos' own shapes lays its rows out by.
+    #[serde(default)]
+    pub aspects: Vec<u16>,
     /// The earliest and latest it holds were taken, unix seconds.
     pub first: Option<i64>,
     pub last: Option<i64>,
+}
+
+/// One photo's shape for [`PhotoIndex::aspects`].
+fn aspect(width: i64, height: i64) -> u16 {
+    if width <= 0 || height <= 0 {
+        return 1000;
+    }
+    ((width as f64 / height as f64) * 1000.0)
+        .round()
+        .clamp(50.0, 20_000.0) as u16
 }
 
 /// One packed mark (see [`PhotoIndex::marks`]).
@@ -1377,6 +1392,7 @@ impl Library {
                 out.first = Some(out.first.map_or(p.taken_at, |f| f.min(p.taken_at)));
                 out.last = Some(out.last.map_or(p.taken_at, |l| l.max(p.taken_at)));
                 out.marks.push(mark(p.kind.as_str(), p.favorite, p.rating));
+                out.aspects.push(aspect(p.width, p.height));
                 out.keys.push(p.taken_at);
                 out.ids.push(p.id);
             }
@@ -1384,7 +1400,7 @@ impl Library {
         }
         let q = self.source_query(source, order, hidden_open)?;
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {p}id, {key}, {p}kind, {p}favorite, {p}rating, {p}taken_at FROM {from}
+            "SELECT {p}id, {key}, {p}kind, {p}favorite, {p}rating, {p}taken_at, {p}width, {p}height FROM {from}
              WHERE {filter} ORDER BY {order}",
             p = q.pre,
             key = q.key,
@@ -1403,6 +1419,7 @@ impl Library {
                 r.get(4)?,
             ));
             let taken: i64 = r.get(5)?;
+            out.aspects.push(aspect(r.get(6)?, r.get(7)?));
             out.first = Some(out.first.map_or(taken, |f| f.min(taken)));
             out.last = Some(out.last.map_or(taken, |l| l.max(taken)));
         }

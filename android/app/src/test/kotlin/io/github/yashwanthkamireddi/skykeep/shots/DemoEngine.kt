@@ -131,12 +131,14 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
   // Photos
   private val photoIds = (0 until 60).map { "p$it" }
   override fun photoIndex(view: PView): PIndex {
-    if (empty) return PIndex(emptyList(), emptyList(), ByteArray(0))
+    if (empty) return PIndex(emptyList(), emptyList(), ByteArray(0), emptyList())
     val ids = if (view is PView.Library) photoIds else photoIds.take(9)
     val taken = ids.indices.map { epoch(it.toLong() * 3, 12, 0) }
     // A video every eleventh, a favourite every seventh.
     val marks = ByteArray(ids.size) { i -> ((if (i % 11 == 3) 1 else 0) or (if (i % 7 == 2) 4 else 0)).toByte() }
-    return PIndex(ids, taken, marks)
+    // Mostly landscape, some portrait and the odd wide one: the shapes a camera roll has.
+    val aspects = ids.indices.map { i -> listOf<UShort>(1333u, 750u, 1333u, 1777u, 1000u, 750u, 1333u)[i % 7] }
+    return PIndex(ids, taken, marks, aspects)
   }
   override fun photoAlbums() = if (empty) emptyList() else listOf(
     PAlbum("a1", "Lisbon", false, null), PAlbum("a2", "Family", false, null),
