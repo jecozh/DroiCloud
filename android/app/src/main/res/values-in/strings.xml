@@ -107,6 +107,8 @@
     <string name="main_drive_used">Terpakai %1$s dari %2$s</string>
     <string name="main_drive_files_open">File terbuka saat Anda membutuhkannya</string>
     <string name="main_drive_files_app">Juga ada di aplikasi Files</string>
+    <string name="main_icons_section">Ikon Layar Utama</string>
+    <string name="main_icons_footer">App yang diaktifkan di sini punya ikon sendiri di layar utama dan kartu sendiri di App Terbaru. Jika nonaktif, app dibuka dari DroiCloud. Launcher mungkin perlu beberapa detik untuk menampilkan perubahan.</string>
     <string name="main_your_data">Data Anda</string>
     <string name="main_adp_waiting">Periksa iPhone, iPad, atau Mac Anda dan izinkan DroiCloud. %1$s akan tersinkron begitu Anda melakukannya.</string>
     <string name="main_adp_web_off">Perlindungan Data Lanjutan aktif, dan “Akses Data iCloud di Web” nonaktif. Aktifkan di pengaturan iCloud pada iPhone Anda untuk menyinkronkan di sini.</string>
@@ -153,18 +155,32 @@
     <string name="main_calendar_footer">Kalender mana yang tampil diatur di sini untuk ponsel ini. Warnanya berasal dari iCloud.</string>
     <string name="main_open_calendar">Buka Kalender</string>
     <string name="main_back_up_photos">Cadangkan foto</string>
+    <string name="backup_folders">Folder yang Dicadangkan</string>
+    <string name="backup_folders_all">Semua</string>
+    <plurals name="backup_folders_some">
+        <item quantity="other">%1$d folder</item>
+    </plurals>
+    <string name="backup_folders_every">Semua Folder</string>
+    <string name="backup_folders_every_detail">Termasuk folder baru saat muncul.</string>
+    <string name="backup_folders_none">Belum ada foto atau video di ponsel ini.</string>
     <string name="main_back_up_all_detail">Setiap foto dan video di ponsel ini masuk ke Foto iCloud, begitu pula setiap foto baru saat Anda mengambilnya.</string>
     <string name="main_back_up_new_detail">Foto dan video yang Anda ambil dengan ponsel ini mulai sekarang masuk ke Foto iCloud.</string>
     <plurals name="main_left_to_back_up">
     <item quantity="other">Sekitar %1$d foto dan video lagi yang belum dicadangkan.</item>
     </plurals>
     <string name="main_back_up_existing">Cadangkan Foto yang Sudah Ada di Ponsel Ini</string>
-    <string name="keep_section">Salinan di Ponsel Ini</string>
-    <string name="keep_photos">Foto dan Video</string>
-    <string name="keep_photos_detail">Setiap file asli di Pictures/DroiCloud, tempat galeri dan app lain menemukannya.</string>
+    <string name="keep_section">File Asli</string>
+    <string name="keep_photos">Simpan File Asli</string>
+    <string name="keep_photos_detail">Unduh file asli setiap foto dan video dari iCloud, untuk dilihat dan dibagikan tanpa koneksi. Hanya melalui Wi‑Fi.</string>
     <string name="keep_drive_detail">Setiap file di Download/DroiCloud, dalam foldernya, diperbarui saat berubah di iCloud.</string>
-    <string name="keep_footer">Salinan dibuat melalui Wi‑Fi dan memakai penyimpanan ponsel ini. Menghapus sesuatu di iCloud tidak menghapus salinannya di sini; salinan yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan ini lagi.</string>
+    <string name="keep_footer">Foto tersembunyi selalu disimpan di app ini. Menghapus sesuatu di iCloud tidak menghapus file aslinya di sini; file asli yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan “Simpan File Asli” lagi.</string>
     <string name="keep_full">Dijeda: ponsel ini hampir penuh.</string>
+    <string name="keep_gallery_detail_off">File asli hanya disimpan di app ini, tempat app lain tidak bisa melihatnya, dan ikut pindah ke ponsel baru bersama app ini.</string>
+    <string name="keep_gallery_detail_on">File asli disimpan di galeri ponsel (Pictures/DroiCloud), tempat galeri dan setiap app yang diizinkan membaca foto bisa melihatnya, dan cadangan cloud galeri mungkin mengunggahnya. Meng-uninstal app ini tidak menghapusnya.</string>
+    <string name="keep_gallery">Tampilkan di Galeri Ponsel</string>
+    <string name="keep_gallery_title">Tampilkan di Galeri Ponsel?</string>
+    <string name="keep_gallery_body">File asli pindah ke Pictures/DroiCloud. Galeri dan setiap app yang diizinkan membaca foto bisa melihatnya di sana, dan cadangan cloud galeri mungkin mengunggahnya lagi. Meng-uninstal app ini tidak menghapusnya.\n\nFoto tersembunyi tetap di app ini. File asli yang sudah disimpan dipindahkan di latar belakang, tidak diunduh ulang.</string>
+    <string name="keep_gallery_confirm">Tampilkan di Galeri</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">%1$d dari %2$d foto disalin</item>
     </plurals>
@@ -381,6 +397,20 @@
     <string name="photos_hide">Sembunyikan</string>
     <string name="photos_locked">Terkunci</string>
     <string name="photos_albums">Album</string>
+    <string name="photos_types">Jenis</string>
+    <string name="photos_sync_syncing">Menyinkronkan</string>
+    <string name="photos_sync_syncing_detail">Foto sedang disinkronkan dengan iCloud.</string>
+    <string name="photos_sync_sign_in">Perlu otorisasi</string>
+    <string name="photos_sync_sign_in_detail">Koneksi DroiCloud ke iCloud telah kedaluwarsa. Otorisasi ulang untuk terus menyinkronkan foto.</string>
+    <string name="photos_sync_do_sign_in">Otorisasi</string>
+    <string name="photos_sync_approve">Perlu persetujuan</string>
+    <string name="photos_sync_approve_detail">Perlindungan Data Lanjutan aktif untuk akun iCloud ini. Setujui di iPhone Anda untuk terus menyinkronkan foto.</string>
+    <string name="photos_sync_do_approve">Setujui Sekarang</string>
+    <string name="photos_sync_dont_remind">Jangan Ingatkan Lagi</string>
+    <string name="photos_approval_alerts">Peringatan Persetujuan</string>
+    <string name="photos_approval_alerts_detail">Saat Foto perlu persetujuan di iPhone, iPad, atau Mac, peringatan akan muncul. Jika nonaktif, hanya ditampilkan di bawah judul Perpustakaan.</string>
+    <string name="photos_sync_failed">Sinkronisasi gagal</string>
+    <string name="photos_sync_failed_detail">Foto tidak dapat disinkronkan dengan iCloud. Coba lagi?</string>
     <string name="photos_shared_albums">Album Bersama</string>
     <string name="photos_play">Putar</string>
     <plurals name="photos_items">
@@ -620,13 +650,12 @@
     <string name="sync_event_repeat_refused">%1$s Ubah pengulangannya ke yang dapat disimpan iCloud, lalu acara ini akan dikirim.</string>
     <string name="sync_event_not_icloud">Kalender acara ini bukan kalender iCloud.</string>
     <string name="signout_calendar_copy">%1$s (salinan)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with DroiCloud first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">DroiCloud Catatan</string>
-    <string name="launcher_reminders">DroiCloud Pengingat</string>
-    <string name="launcher_photos">DroiCloud Foto</string>
-    <string name="launcher_icloud_photos">iCloud Foto</string>
-    <string name="launcher_drive">DroiCloud Drive</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): the app's own name, without a prefix. -->
+    <string name="launcher_notes">Catatan</string>
+    <string name="launcher_reminders">Pengingat</string>
+    <string name="launcher_photos">Foto</string>
+    <string name="launcher_icloud_photos">Foto</string>
+    <string name="launcher_drive">Drive</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Laporkan Masalah</string>
@@ -681,4 +710,18 @@
     <string name="photos_search_hint_short">Cari foto</string>
     <string name="photos_search_none">Foto tidak ditemukan</string>
     <string name="photos_years">Tahun</string>
+    <string name="keep_storage_section">Penyimpanan</string>
+    <string name="keep_storage_originals">Foto asli di ponsel ini</string>
+    <string name="keep_storage_cache">Gambar mini dan pratinjau</string>
+    <string name="keep_storage_left">Belum diunduh</string>
+    <string name="keep_download_all">Unduh semua foto asli sekarang</string>
+    <string name="keep_download_started">Mengunduh foto asli saat tersambung Wi‑Fi…</string>
+    <string name="keep_clear_cache">Hapus gambar mini dan pratinjau</string>
+    <string name="photos_aspect_grid">Kisi rasio asli</string>
+    <string name="photos_view_options">Opsi Tampilan</string>
+    <string name="photos_grid_square">Persegi</string>
+    <string name="photos_grid_fill">Penuh</string>
+    <string name="photos_all_items">Semua Item</string>
+    <string name="photos_photos">Foto</string>
+    <string name="keep_drive">Simpan Salinan File</string>
 </resources>

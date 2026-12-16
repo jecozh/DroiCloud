@@ -41,6 +41,15 @@ import uniffi.quince_mobile.Reopened
 /** Where the app is: starting; first-run welcome; signing in; setting up the phone; in use. */
 private enum class Stage { Starting, Welcome, SignIn, Setup, Main }
 
+/**
+ * When a sign-in last finished in this process (System.nanoTime), in whichever entry's screen:
+ * the others, each its own task, read it when brought back. A new process starts with none,
+ * and its screens read the kept session instead.
+ */
+private object SignedIn {
+  @Volatile var at = 0L
+}
+
 /** Whether this phone has seen the welcome: shown once, before the first sign-in. */
 private fun welcomed(context: Context) =
   context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("welcomed", false)
@@ -85,6 +94,21 @@ open class MainActivity : ComponentActivity() {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           var stage by remember { mutableStateOf(Stage.Starting) }
           var engine by remember { mutableStateOf<Account?>(null) }
+          // At Welcome or Sign In only because nobody was signed in when this screen opened (not
+          // because Apple ended the session), as of `decided`: a sign-in finished in another entry
+          // since then lets it through.
+          var unsigned by remember { mutableStateOf(false) }
+          var decided by remember { mutableStateOf(0L) }
+          // Each entry is its own task with its own screen: one opened before signing in in
+          // another stayed at Sign In when brought back. Coming back to the front, it looks again.
+          var resumed by remember { mutableStateOf(0) }
+          androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed++ }
+          LaunchedEffect(resumed) {
+            if (engine == null || !unsigned || (stage != Stage.Welcome && stage != Stage.SignIn)) return@LaunchedEffect
+            if (SignedIn.at <= decided) return@LaunchedEffect
+            unsigned = false
+            stage = if (phoneAccount(applicationContext) == null || !allowed(applicationContext)) Stage.Setup else Stage.Main
+          }
           LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) { WidgetUpdates.publishPreviewsIfNeeded(applicationContext) }
             // From the phone alone: a kept session opens the library at once, offline included;
@@ -98,6 +122,8 @@ open class MainActivity : ComponentActivity() {
             // Opened from "Sign in to Skykeep again": Apple ended the session, so sign-in is
             // where the person is going, whatever is kept.
             val signInAsked = askedToSignIn(a)
+            unsigned = !kept
+            decided = System.nanoTime()
             stage = when {
               !kept -> if (welcomed(applicationContext)) Stage.SignIn else Stage.Welcome
               signInAsked -> Stage.SignIn
@@ -151,6 +177,8 @@ open class MainActivity : ComponentActivity() {
               // Signed in again: background syncing goes on (Setup gives the account its work
               // back) and "Sign in again" is taken down.
               SessionEnded.clear(applicationContext)
+              unsigned = false
+              SignedIn.at = System.nanoTime()
               stage = Stage.Setup
             }
             Stage.Setup -> Setup {

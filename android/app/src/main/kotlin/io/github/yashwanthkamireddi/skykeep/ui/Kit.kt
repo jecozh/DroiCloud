@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -135,11 +136,14 @@ fun TopBar(
   onBack: (() -> Unit)? = null,
   backLabel: String? = null,
   alwaysTitled: Boolean = false,
+  // Only the buttons, floating: no frost, no hairline and no small title (a photo album, whose
+  // large title is the page's own).
+  bare: Boolean = false,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   val extras = LocalExtras.current
-  val shown by animateFloatAsState(if (alwaysTitled || collapse() > 0.85f) 1f else 0f, motion(Motion.effect()), label = "bar-title")
-  val frosted by animateFloatAsState(if (collapse() > 0.02f) 1f else 0f, motion(Motion.effect()), label = "bar-frost")
+  val shown by animateFloatAsState(if (!bare && (alwaysTitled || collapse() > 0.85f)) 1f else 0f, motion(Motion.effect()), label = "bar-title")
+  val frosted by animateFloatAsState(if (!bare && collapse() > 0.02f) 1f else 0f, motion(Motion.effect()), label = "bar-frost")
   Box(
     Modifier.fillMaxWidth()
       .drawBehind {
@@ -151,12 +155,15 @@ fun TopBar(
       .windowInsetsPadding(WindowInsets.statusBars)
       .height(Space.bar),
   ) {
-    Row(Modifier.align(Alignment.CenterStart).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.align(Alignment.CenterStart).padding(start = if (bare) 12.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
       if (onBack != null) BarButton(R.drawable.ic_back, backLabel ?: "", onBack, tint = MaterialTheme.colorScheme.primary)
     }
+    // As on the iPhone: the small title sits left, right after the back button, not centred,
+    // and only fades in once the large title beneath it has scrolled away.
     Text(
-      title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-      modifier = Modifier.align(Alignment.Center).padding(horizontal = 104.dp).graphicsLayer { alpha = shown },
+      title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.align(Alignment.CenterStart).padding(start = if (onBack != null) 60.dp else 16.dp, end = 96.dp)
+        .graphicsLayer { alpha = shown },
     )
     Row(
       Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
@@ -177,7 +184,8 @@ fun BarButton(icon: Int, label: String, onClick: () -> Unit, tint: Color = Mater
       .semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
   ) {
-    Box(Modifier.size(40.dp).background(extras.fill, CircleShape), contentAlignment = Alignment.Center) {
+    // The tab bar's own frost, not a flat fill, so every bar button reads as the same glass.
+    Box(Modifier.size(40.dp).clip(CircleShape).frost(CircleShape, extras), contentAlignment = Alignment.Center) {
       Icon(painterResource(icon), contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.38f), modifier = Modifier.size(20.dp))
     }
   }
@@ -202,8 +210,10 @@ fun LargeTitle(
   color: Color = MaterialTheme.colorScheme.onBackground,
   leading: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
+  // Where the words start: the page's margin, or nothing where the page around it already has it.
+  start: Dp = Space.page + 4.dp,
 ) {
-  Column(modifier.fillMaxWidth().padding(start = Space.page + 4.dp, end = Space.page, top = 4.dp, bottom = 12.dp)) {
+  Column(modifier.fillMaxWidth().padding(start = start, end = Space.page, top = 4.dp, bottom = 12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       leading?.invoke()
       Text(title, style = MaterialTheme.typography.headlineLarge, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
@@ -229,6 +239,7 @@ fun TitledList(
   barTitle: String = title,
   bottomExtra: Dp = 0.dp,
   footer: @Composable BoxScope.() -> Unit = {},
+  titleInBar: Boolean = false,
   content: LazyListScope.() -> Unit,
 ) {
   val collapse = rememberCollapse(state)
@@ -237,14 +248,55 @@ fun TitledList(
       Modifier.fillMaxSize(), state = state,
       contentPadding = PaddingValues(bottom = LocalBottomBar.current + bottomExtra + 24.dp),
     ) {
-      item(key = "bar-space", contentType = "bar") {
-        Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(Space.bar))
+      if (titleInBar) {
+        // The title is fixed at the top (below), not a row of the list: the list starts under it.
+        item(key = "bar-space", contentType = "bar") {
+          Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(Space.bar))
+        }
+      } else {
+        item(key = "bar-space", contentType = "bar") {
+          Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(Space.bar))
+        }
+        item(key = "large-title", contentType = "title") { LargeTitle(title, subtitle, titleColor, titleLeading) }
       }
-      item(key = "large-title", contentType = "title") { LargeTitle(title, subtitle, titleColor, titleLeading) }
       content()
     }
-    TopBar(barTitle, collapse, onBack, backLabel, actions = actions)
+    if (titleInBar) FixedTitleBar(title, titleColor, collapse, actions) else TopBar(barTitle, collapse, onBack, backLabel, actions = actions)
     footer()
+  }
+}
+
+/**
+ * A screen's title kept in place at the top, on the row of its controls, as the photo Library's
+ * is: nothing collapses into a small centred title. Once the list runs under it, a soft fade of
+ * the page's own colour melts the rows away beneath the title, as the Library's does over its
+ * photos; at rest the page is bare.
+ */
+@Composable
+private fun FixedTitleBar(title: String, color: Color, collapse: () -> Float, actions: @Composable RowScope.() -> Unit) {
+  val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val page = MaterialTheme.colorScheme.background
+  Box(
+    Modifier.fillMaxWidth().height(top + Space.bar + 28.dp).drawBehind {
+      val f = collapse()
+      if (f > 0f) drawRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+          0f to page.copy(alpha = 0.96f * f),
+          0.55f to page.copy(alpha = 0.88f * f),
+          0.78f to page.copy(alpha = 0.5f * f),
+          0.92f to page.copy(alpha = 0.16f * f),
+          1f to Color.Transparent,
+        ),
+      )
+    },
+  ) {
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(Space.bar), verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        title, style = MaterialTheme.typography.headlineLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(start = Space.page + 4.dp, end = 12.dp).semantics { heading() },
+      )
+      Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
+    }
   }
 }
 

@@ -168,6 +168,8 @@ object SignOut {
     for (dir in listOf("photos", "drive", "share", "send", "backup", "drive-upload", "drive-thumbs", "drive-parts")) {
       java.io.File(context.cacheDir, dir).deleteRecursively()
     }
+    // The originals kept inside the app (hidden ones too); those in the gallery are the person's.
+    java.io.File(context.filesDir, "photos").deleteRecursively()
     for (prefs in listOf("sync-outcome", "photo-backup")) {
       context.getSharedPreferences(prefs, Context.MODE_PRIVATE).edit().clear().commit()
     }

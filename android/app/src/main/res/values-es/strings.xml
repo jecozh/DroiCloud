@@ -110,6 +110,8 @@
     <string name="main_drive_used">%1$s de %2$s usados</string>
     <string name="main_drive_files_open">Los archivos se abren cuando los necesitas</string>
     <string name="main_drive_files_app">También en la app Archivos</string>
+    <string name="main_icons_section">Iconos en la pantalla de inicio</string>
+    <string name="main_icons_footer">Una app activada aquí tiene su propio icono en la pantalla de inicio y su propia tarjeta en Apps recientes. Desactivada, se abre desde DroiCloud. Puede que el launcher tarde unos segundos en mostrar el cambio.</string>
     <string name="main_your_data">Tus datos</string>
     <string name="main_adp_waiting">Mira tu iPhone, iPad o Mac y aprueba DroiCloud. DroiCloud sincronizará %1$s en cuanto lo hagas.</string>
     <string name="main_adp_web_off">La protección de datos avanzada está activada y “Acceder a los datos de iCloud en la web” está desactivado. Actívalo en los ajustes de iCloud de tu iPhone para sincronizar aquí.</string>
@@ -162,6 +164,15 @@
     <string name="main_calendar_footer">Los calendarios que se muestran se eligen aquí para este teléfono. Los colores vienen de iCloud.</string>
     <string name="main_open_calendar">Abrir Calendario</string>
     <string name="main_back_up_photos">Copia de seguridad de las fotos</string>
+    <string name="backup_folders">Carpetas que copiar</string>
+    <string name="backup_folders_all">Todas</string>
+    <plurals name="backup_folders_some">
+        <item quantity="one">%1$d carpeta</item>
+        <item quantity="other">%1$d carpetas</item>
+    </plurals>
+    <string name="backup_folders_every">Todas las carpetas</string>
+    <string name="backup_folders_every_detail">Y cualquier carpeta nueva, cuando aparezca.</string>
+    <string name="backup_folders_none">Aún no hay fotos ni vídeos en este teléfono.</string>
     <string name="main_back_up_all_detail">Todas las fotos y vídeos de este teléfono van a Fotos en iCloud, y cada uno nuevo en cuanto lo hagas.</string>
     <string name="main_back_up_new_detail">Las fotos y vídeos que hagas con este teléfono a partir de ahora van a Fotos en iCloud.</string>
     <plurals name="main_left_to_back_up">
@@ -170,12 +181,18 @@
     <item quantity="other">Unas %1$d fotos y vídeos pendientes de copia de seguridad.</item>
     </plurals>
     <string name="main_back_up_existing">Copiar las fotos que ya hay en este teléfono</string>
-    <string name="keep_section">Copias en este teléfono</string>
-    <string name="keep_photos">Fotos y vídeos</string>
-    <string name="keep_photos_detail">Cada original en Pictures/DroiCloud, donde la galería y otras apps lo encuentran.</string>
+    <string name="keep_section">Originales</string>
+    <string name="keep_photos">Guardar originales</string>
+    <string name="keep_photos_detail">Descarga el original de cada foto y vídeo desde iCloud, para verlo y compartirlo sin conexión. Solo con Wi‑Fi.</string>
     <string name="keep_drive_detail">Cada archivo en Download/DroiCloud, en sus carpetas, actualizado cuando cambia en iCloud.</string>
-    <string name="keep_footer">Las copias se hacen con Wi‑Fi y ocupan espacio en este teléfono. Si eliminas algo en iCloud, su copia se queda aquí; una copia que elimines solo vuelve si desactivas y vuelves a activar esta opción.</string>
+    <string name="keep_footer">Las fotos ocultas siempre se quedan en esta app. Si eliminas algo en iCloud, su original se queda aquí; un original que elimines solo vuelve si desactivas y vuelves a activar «Guardar originales».</string>
     <string name="keep_full">En pausa: este teléfono está casi lleno.</string>
+    <string name="keep_gallery_detail_off">Los originales solo se guardan en esta app, donde otras apps no los ven, y pasan a un teléfono nuevo con ella.</string>
+    <string name="keep_gallery_detail_on">Los originales se guardan en la galería (Pictures/DroiCloud), donde la galería y cualquier app con acceso a las fotos los ve, y la copia en la nube de una galería puede subirlos. Desinstalar esta app no los elimina.</string>
+    <string name="keep_gallery">Mostrar en la galería</string>
+    <string name="keep_gallery_title">¿Mostrar en la galería?</string>
+    <string name="keep_gallery_body">Los originales pasan a Pictures/DroiCloud. La galería y cualquier app con acceso a las fotos los ve allí, y la copia en la nube de una galería puede volver a subirlos. Desinstalar esta app no los elimina.\n\nLas fotos ocultas se quedan en esta app. Los originales ya guardados se mueven en segundo plano, sin volver a descargarlos.</string>
+    <string name="keep_gallery_confirm">Mostrar en galería</string>
     <plurals name="keep_photos_progress">
         <item quantity="one">%1$d de %2$d foto copiada</item>
         <item quantity="many">%1$d de %2$d fotos copiadas</item>
@@ -400,6 +417,20 @@
     <string name="photos_hide">Ocultar</string>
     <string name="photos_locked">Bloqueado</string>
     <string name="photos_albums">Álbumes</string>
+    <string name="photos_types">Tipos</string>
+    <string name="photos_sync_syncing">Sincronizando</string>
+    <string name="photos_sync_syncing_detail">Las fotos se están sincronizando con iCloud.</string>
+    <string name="photos_sync_sign_in">Autorización necesaria</string>
+    <string name="photos_sync_sign_in_detail">La conexión de DroiCloud con iCloud ha caducado. Vuelve a autorizar para seguir sincronizando las fotos.</string>
+    <string name="photos_sync_do_sign_in">Autorizar</string>
+    <string name="photos_sync_approve">Aprobación necesaria</string>
+    <string name="photos_sync_approve_detail">La protección avanzada de datos está activada en esta cuenta de iCloud. Aprueba en tu iPhone para seguir sincronizando las fotos.</string>
+    <string name="photos_sync_do_approve">Aprobar ahora</string>
+    <string name="photos_sync_dont_remind">No volver a recordar</string>
+    <string name="photos_approval_alerts">Avisos de aprobación</string>
+    <string name="photos_approval_alerts_detail">Cuando Fotos necesita tu aprobación en el iPhone, iPad o Mac, aparece un aviso. Si está desactivado, solo se indica bajo el título de la fototeca.</string>
+    <string name="photos_sync_failed">Error de sincronización</string>
+    <string name="photos_sync_failed_detail">No se pudieron sincronizar las fotos con iCloud. ¿Quieres reintentarlo?</string>
     <string name="photos_shared_albums">Álbumes compartidos</string>
     <string name="photos_play">Reproducir</string>
     <plurals name="photos_items">
@@ -703,12 +734,11 @@
     <string name="sync_event_repeat_refused">%1$s Cambia su repetición por una que iCloud pueda conservar y se enviará.</string>
     <string name="sync_event_not_icloud">El calendario de este evento no es un calendario de iCloud.</string>
     <string name="signout_calendar_copy">%1$s (copia)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with DroiCloud first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">DroiCloud Notas</string>
-    <string name="launcher_reminders">DroiCloud Recordatorios</string>
-    <string name="launcher_photos">DroiCloud Fotos</string>
-    <string name="launcher_drive">DroiCloud Drive</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): the app's own name, without a prefix. -->
+    <string name="launcher_notes">Notas</string>
+    <string name="launcher_reminders">Recordatorios</string>
+    <string name="launcher_photos">Fotos</string>
+    <string name="launcher_drive">Drive</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Informar de un problema</string>
@@ -747,7 +777,7 @@
         <item quantity="other">Quedan %1$d minutos</item>
     </plurals>
 
-    <string name="launcher_icloud_photos">Fotos de iCloud</string>
+    <string name="launcher_icloud_photos">Fotos</string>
     <string name="photos_adjust">Ajustar</string>
     <string name="photos_all">Todo</string>
     <string name="photos_days">Días</string>
@@ -768,4 +798,18 @@
     <string name="photos_search_none">No se encontraron fotos</string>
     <string name="photos_search_soon">La búsqueda aún no está disponible</string>
     <string name="photos_years">Años</string>
+    <string name="keep_storage_section">Almacenamiento</string>
+    <string name="keep_storage_originals">Originales en este teléfono</string>
+    <string name="keep_storage_cache">Miniaturas y vistas previas</string>
+    <string name="keep_storage_left">Pendiente de descargar</string>
+    <string name="keep_download_all">Descargar todos los originales ahora</string>
+    <string name="keep_download_started">Descargando originales con Wi‑Fi…</string>
+    <string name="keep_clear_cache">Borrar miniaturas y vistas previas</string>
+    <string name="photos_aspect_grid">Cuadrícula de proporción original</string>
+    <string name="photos_view_options">Opciones de visualización</string>
+    <string name="photos_grid_square">Cuadrados</string>
+    <string name="photos_grid_fill">Rellenar</string>
+    <string name="photos_all_items">Todos los elementos</string>
+    <string name="photos_photos">Fotos</string>
+    <string name="keep_drive">Guardar copias de archivos</string>
 </resources>

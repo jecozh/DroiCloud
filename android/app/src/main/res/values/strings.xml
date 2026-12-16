@@ -128,6 +128,8 @@
     <string name="main_drive_used">%1$s of %2$s used</string>
     <string name="main_drive_files_open">Files open as you need them</string>
     <string name="main_drive_files_app">Also in the Files app</string>
+    <string name="main_icons_section">Home Screen Icons</string>
+    <string name="main_icons_footer">An app turned on here gets its own icon on the home screen and its own card in Recent Apps. Turned off, it opens from DroiCloud. Your launcher may take a few seconds to show the change.</string>
     <!-- Advanced Data Protection. %1$s: the services it holds, as a list ("Notes and Photos"). -->
     <string name="main_your_data">Your data</string>
     <string name="main_adp_waiting">Check your iPhone, iPad or Mac and allow DroiCloud. %1$s will sync as soon as you do.</string>
@@ -183,6 +185,15 @@
     <string name="main_open_calendar">Open Calendar</string>
     <!-- Settings: photo backup -->
     <string name="main_back_up_photos">Back up photos</string>
+    <string name="backup_folders">Folders to Back Up</string>
+    <string name="backup_folders_all">All</string>
+    <plurals name="backup_folders_some">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="backup_folders_every">Every Folder</string>
+    <string name="backup_folders_every_detail">And any new folder, as it appears.</string>
+    <string name="backup_folders_none">No photos or videos on this phone yet.</string>
     <string name="main_back_up_all_detail">Every photo and video on this phone goes to iCloud Photos, and each new one as you take it.</string>
     <string name="main_back_up_new_detail">Photos and videos you take on this phone from now on go to iCloud Photos.</string>
     <plurals name="main_left_to_back_up">
@@ -190,12 +201,18 @@
     <item quantity="other">About %1$d photos and videos left to back up.</item>
     </plurals>
     <string name="main_back_up_existing">Back Up Photos Already on This Phone</string>
-    <string name="keep_section">Copies on This Phone</string>
-    <string name="keep_photos">Photos and Videos</string>
-    <string name="keep_photos_detail">Each original in Pictures/DroiCloud, where your gallery and other apps find it.</string>
+    <string name="keep_section">Originals</string>
+    <string name="keep_photos">Store Originals</string>
+    <string name="keep_photos_detail">Download each photo’s and video’s original from iCloud, to view and share without a connection. On Wi‑Fi only.</string>
     <string name="keep_drive_detail">Every file in Download/DroiCloud, in its folders, updated when it changes in iCloud.</string>
-    <string name="keep_footer">Copies are made on Wi‑Fi and use this phone’s storage. Deleting something in iCloud leaves its copy here; a copy you delete comes back only when you turn this off and on again.</string>
+    <string name="keep_footer">Hidden photos are always kept in this app. Deleting something in iCloud leaves its original here; one you delete comes back only when you turn Store Originals off and on again.</string>
     <string name="keep_full">Paused: this phone is almost full.</string>
+    <string name="keep_gallery_detail_off">Originals are kept only in this app, where other apps can’t see them, and they move to a new phone with it.</string>
+    <string name="keep_gallery_detail_on">Originals are kept in the phone gallery (Pictures/DroiCloud), where the gallery and every app allowed to read photos can see them, and a gallery’s cloud backup may upload them. Uninstalling this app doesn’t delete them.</string>
+    <string name="keep_gallery">Show in Phone Gallery</string>
+    <string name="keep_gallery_title">Show in Phone Gallery?</string>
+    <string name="keep_gallery_body">Originals move to Pictures/DroiCloud. The gallery and every app allowed to read photos can see them there, and a gallery’s cloud backup may upload them again. Uninstalling this app doesn’t delete them.\n\nHidden photos stay in this app. Originals already kept are moved in the background, not downloaded again.</string>
+    <string name="keep_gallery_confirm">Show in Gallery</string>
     <plurals name="keep_photos_progress">
         <item quantity="one">%1$d of %2$d photo copied</item>
         <item quantity="other">%1$d of %2$d photos copied</item>
@@ -452,6 +469,20 @@
     <string name="photos_hide">Hide</string>
     <string name="photos_locked">Locked</string>
     <string name="photos_albums">Albums</string>
+    <string name="photos_types">Types</string>
+    <string name="photos_sync_syncing">Syncing</string>
+    <string name="photos_sync_syncing_detail">Photos are syncing with iCloud.</string>
+    <string name="photos_sync_sign_in">Authorization needed</string>
+    <string name="photos_sync_sign_in_detail">DroiCloud’s connection to iCloud has expired. Authorize again to keep syncing photos.</string>
+    <string name="photos_sync_do_sign_in">Authorize</string>
+    <string name="photos_sync_approve">Approval needed</string>
+    <string name="photos_sync_approve_detail">Advanced Data Protection is on for this iCloud account. Approve on your iPhone to keep syncing photos.</string>
+    <string name="photos_sync_do_approve">Approve Now</string>
+    <string name="photos_sync_dont_remind">Don’t Remind Me</string>
+    <string name="photos_approval_alerts">Approval Alerts</string>
+    <string name="photos_approval_alerts_detail">When Photos needs approval on your iPhone, iPad or Mac, an alert says so. When off, it shows only under the Library’s title.</string>
+    <string name="photos_sync_failed">Sync failed</string>
+    <string name="photos_sync_failed_detail">Photos couldn’t sync with iCloud just now. Do you want to try again?</string>
     <string name="photos_shared_albums">Shared Albums</string>
     <string name="photos_play">Play</string>
     <string name="photos_live">Live</string>
@@ -750,13 +781,12 @@
     <string name="sync_event_not_icloud">This event\'s calendar isn\'t an iCloud calendar.</string>
     <!-- A calendar kept on the phone at sign-out, named after the iCloud one ("Work (copy)"). -->
     <string name="signout_calendar_copy">%1$s (copy)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with DroiCloud first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">DroiCloud Notes</string>
-    <string name="launcher_reminders">DroiCloud Reminders</string>
-    <string name="launcher_photos">DroiCloud Photos</string>
-    <string name="launcher_icloud_photos">iCloud Photos</string>
-    <string name="launcher_drive">DroiCloud Drive</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): the app's own name, without a prefix. -->
+    <string name="launcher_notes">Notes</string>
+    <string name="launcher_reminders">Reminders</string>
+    <string name="launcher_photos">Photos</string>
+    <string name="launcher_icloud_photos">Photos</string>
+    <string name="launcher_drive">Drive</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Report a Problem</string>
@@ -800,4 +830,18 @@
     <string name="photos_info_cam_ultra">Ultra Wide Camera</string>
     <string name="photos_info_cam_tele">Telephoto Camera</string>
     <string name="photos_info_cam_front">Front Camera</string>
+    <string name="keep_storage_section">Storage</string>
+    <string name="keep_storage_originals">Originals on This Phone</string>
+    <string name="keep_storage_cache">Thumbnails and Previews</string>
+    <string name="keep_storage_left">Still to Download</string>
+    <string name="keep_download_all">Download All Originals Now</string>
+    <string name="keep_download_started">Downloading originals once on Wi‑Fi…</string>
+    <string name="keep_clear_cache">Clear Thumbnails and Previews</string>
+    <string name="photos_aspect_grid">Aspect Ratio Grid</string>
+    <string name="photos_view_options">View Options</string>
+    <string name="photos_grid_square">Square</string>
+    <string name="photos_grid_fill">Fill</string>
+    <string name="photos_all_items">All Items</string>
+    <string name="photos_photos">Photos</string>
+    <string name="keep_drive">Keep File Copies</string>
 </resources>

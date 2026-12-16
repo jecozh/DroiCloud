@@ -79,9 +79,11 @@
         <!-- Each app in the launcher with its own name, icon, task and Recent Apps card, opening
              Skykeep straight at that app: the meta-data names it (MainActivity.launchedApp,
              ui/Launchers.kt). Contacts and Calendar are the phone's own apps. The photo app is
-             branded iCloud Photos and opens at the library with its own two-tab bar. -->
+             branded iCloud Photos and opens at the library with its own two-tab bar. Only Photos
+             has its icon unless the person turns the others on, on Home (LauncherIcons.kt). -->
         <activity
             android:name=".RemindersEntryActivity"
+            android:enabled="false"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.entry.reminders"
@@ -96,6 +98,7 @@
         </activity>
         <activity
             android:name=".NotesEntryActivity"
+            android:enabled="false"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.entry.notes"
@@ -124,6 +127,7 @@
         </activity>
         <activity
             android:name=".DriveEntryActivity"
+            android:enabled="false"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.entry.drive"

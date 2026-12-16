@@ -175,6 +175,33 @@ abstract class ScreenShots(private val scheme: String) {
     tap(text(R.string.notes_unlock)); waitFor("bread knife"); shot("14d-note-unlocked")
   }
 
+  @Test fun alertTwo() {
+    show {
+      io.github.yashwanthkamireddi.skykeep.ui.GlassAlert(
+        text(R.string.photos_sync_failed), text(R.string.photos_sync_failed_detail),
+        listOf(
+          io.github.yashwanthkamireddi.skykeep.ui.GlassButton(text(R.string.action_try_again), bold = true) {},
+          io.github.yashwanthkamireddi.skykeep.ui.GlassButton(text(R.string.action_cancel)) {},
+        ),
+      ) {}
+    }
+    shot("40-alert-two")
+  }
+
+  @Test fun alertThree() {
+    show {
+      io.github.yashwanthkamireddi.skykeep.ui.GlassAlert(
+        text(R.string.photos_sync_approve), text(R.string.photos_sync_approve_detail),
+        listOf(
+          io.github.yashwanthkamireddi.skykeep.ui.GlassButton(text(R.string.photos_sync_do_approve), bold = true) {},
+          io.github.yashwanthkamireddi.skykeep.ui.GlassButton(text(R.string.photos_sync_dont_remind)) {},
+          io.github.yashwanthkamireddi.skykeep.ui.GlassButton(text(R.string.action_cancel)) {},
+        ),
+      ) {}
+    }
+    shot("41-alert-three")
+  }
+
   @Test fun notesEmpty() {
     show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine(empty = true)) } }
     tap(text(R.string.notes_all_icloud)); shot("15-notes-empty")

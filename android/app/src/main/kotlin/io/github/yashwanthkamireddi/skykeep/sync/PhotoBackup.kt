@@ -87,6 +87,56 @@ object PhotoBackup {
   fun all(context: Context) = prefs(context).getLong("since", Long.MAX_VALUE) == 0L
 
   /**
+   * The folders backed up, as MediaStore names them ("DCIM/Camera/", "Pictures/Screenshots/"), or
+   * null for every folder (the default, new folders included).
+   */
+  fun folders(context: Context): Set<String>? = prefs(context).getStringSet("folders", null)?.toSet()
+
+  /**
+   * The folders chosen (null: every one). A folder added is looked through from the start, as far
+   * back as backup reaches: its photos were passed over while it wasn't chosen. None goes twice
+   * (the engine knows each one sent by its key).
+   */
+  fun setFolders(context: Context, chosen: Set<String>?) {
+    val before = folders(context)
+    prefs(context).edit().apply { if (chosen == null) remove("folders") else putStringSet("folders", chosen) }.commit()
+    val added = when {
+      chosen == null -> before != null
+      before == null -> false
+      else -> (chosen - before).isNotEmpty()
+    }
+    Work.scope.launch {
+      if (added) lane.withLock { prefs(context).edit().putLong("generation", 0).putLong("added", 0).commit() }
+      now(context)
+    }
+  }
+
+  /** A folder on the phone with photos or films in it: MediaStore's path for it, and how many. */
+  data class Folder(val path: String, val count: Int)
+
+  /**
+   * Every folder on the phone with photos or films, the fullest first: what the person chooses
+   * from. Never DroiCloud's own (copies of iCloud's photos). Needs the photos permission backup
+   * asks for; off the main thread.
+   */
+  fun phoneFolders(context: Context): List<Folder> {
+    val counts = HashMap<String, Int>()
+    for (collection in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)) {
+      context.contentResolver.query(collection, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use { c ->
+        while (c.moveToNext()) {
+          val path = c.getString(0) ?: continue
+          if (OWN.any { path.startsWith(it) }) continue
+          counts[path] = (counts[path] ?: 0) + 1
+        }
+      }
+    }
+    return counts.map { Folder(it.key, it.value) }.sortedWith(compareByDescending<Folder> { it.count }.thenBy { it.path.lowercase() })
+  }
+
+  /** DroiCloud's own folders in shared storage: its copies of iCloud's photos and Drive files, never sent back. */
+  private val OWN = listOf("${android.os.Environment.DIRECTORY_PICTURES}/DroiCloud/", "${android.os.Environment.DIRECTORY_DOWNLOADS}/DroiCloud/")
+
+  /**
    * The photos and films already on this phone backed up too, oldest first, a run at a time
    * under the same conditions (#312). The place reached starts over so every one is looked at;
    * none goes twice — each sent is marked done by its key, and one iCloud has already (sent from
@@ -199,6 +249,9 @@ object PhotoBackup {
     val modern = android.os.Build.VERSION.SDK_INT >= 30
     val version = MediaStore.getVersion(context)
     if (p.getString("version", null) != version) p.edit().putString("version", version).putLong("generation", 0).apply()
+    val chosen = folders(context)
+    // No folder chosen: nothing to send.
+    if (chosen != null && chosen.isEmpty()) return emptyList()
     val out = ArrayList<Taken>()
     for (collection in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)) {
       val columns = arrayListOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED)
@@ -212,7 +265,15 @@ object PhotoBackup {
       // Never what Skykeep wrote itself: the copies it keeps of iCloud's photos (KeepCopies) came
       // from iCloud, and sent back they would go round and round.
       val mine = "(${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} IS NULL OR ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} != ?)"
-      context.contentResolver.query(collection, columns.toTypedArray(), "$where AND $mine", args + context.packageName, null)?.use { c ->
+      // Nor anything in its folders made by an earlier install, which Android no longer counts as its own.
+      val path = MediaStore.MediaColumns.RELATIVE_PATH
+      val ours = "($path IS NULL OR ($path NOT LIKE ? AND $path NOT LIKE ?))"
+      val own = OWN.map { "$it%" }.toTypedArray()
+      // Only the folders the person chose, when they chose some.
+      val inChosen = chosen?.let { "$path IN (${it.joinToString(",") { "?" }})" }
+      val selection = listOfNotNull(where, mine, ours, inChosen).joinToString(" AND ")
+      val selectionArgs = args + context.packageName + own + (chosen?.toTypedArray() ?: emptyArray())
+      context.contentResolver.query(collection, columns.toTypedArray(), selection, selectionArgs, null)?.use { c ->
         while (c.moveToNext()) {
           val id = c.getLong(0)
           out += Taken(
@@ -313,13 +374,16 @@ object PhotoBackup {
       keep()
     }
     // Those kept aside are asked again: the generation has moved past them.
+    val chosen = folders(context)
     for (key in retry.toList()) {
       if (out()) { keep(); return Ended.More }
       if (!mayUpload(context)) { keep(); return Ended.Offline }
       val uri = android.net.Uri.parse(key.substringAfterLast('|'))
-      val name = context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
-        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-      if (name == null) { retry -= key; tries.remove(key); continue } // gone from the phone
+      val row = context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
+        ?.use { c -> if (c.moveToFirst()) (c.getString(0) ?: "photo") to c.getString(1) else null }
+      // Gone from the phone, or in a folder no longer chosen: let go of.
+      if (row == null || (chosen != null && row.second !in chosen)) { retry -= key; tries.remove(key); continue }
+      val name = row.first
       val outcome = send(context, engine, key, uri, name)
       val n = Tries.failed(tries, key)
       if (outcome != null || n >= Tries.MOST) { retry -= key; tries.remove(key) }

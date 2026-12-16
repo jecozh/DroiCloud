@@ -33,11 +33,14 @@ import uniffi.quince_mobile.KPhoto
 import uniffi.quince_mobile.PSize
 
 /**
- * Copies kept where other apps see them (#590), as iCloud for Windows keeps them on a PC, when
- * the person turns them on (off by default): each photo's and film's original in
- * Pictures/Skykeep, where the gallery and every app's picker find it, and each iCloud Drive file
- * in Download/Skykeep, in its folders. Written through MediaStore as this app's own files, so no
- * storage permission is asked for.
+ * Copies kept on the phone (#590), as iCloud for Windows keeps them on a PC, when the person
+ * turns them on (off by default): each photo's and film's original inside the app
+ * (filesDir/photos, the default: no other app reads it, and it moves to a new phone) or, if the
+ * person chose so, in Pictures/DroiCloud, where the gallery and every app's picker find it. A
+ * hidden photo's original is only ever kept inside the app, apart (filesDir/photos/hidden), and
+ * leaves the gallery once it is hidden. Each iCloud Drive file goes in Download/DroiCloud, in its
+ * folders. Shared storage is written through MediaStore as this app's own files, so no storage
+ * permission is asked for.
  *
  * Kept up to date as iCloud changes: new photos after each Photos sync, Drive gone through every
  * few hours (Drive has no sync of its own here), a file changed in iCloud written again in
@@ -66,6 +69,46 @@ object KeepCopies {
   private val PICTURES = "${android.os.Environment.DIRECTORY_PICTURES}/DroiCloud/"
   private val DOWNLOADS = "${android.os.Environment.DIRECTORY_DOWNLOADS}/DroiCloud/"
 
+  /**
+   * How a copy kept inside the app is recorded (in place of a MediaStore address): `internal:`,
+   * then `normal/` or `hidden/` and the file's name, under [internalDir]'s parent. Relative, so
+   * a copy brought over to a new phone is the same record there.
+   */
+  private const val INTERNAL = "internal:"
+
+  /** Where a photo's original is kept: inside the app (the default) or in the phone's gallery. */
+  enum class Place { App, Gallery }
+
+  /** Where originals go now. Hidden photos are always kept inside the app, whatever this says. */
+  fun place(context: Context): Place = if (prefs(context).getString("photos-place", null) == "gallery") Place.Gallery else Place.App
+
+  /** Whether the person has chosen a place yet (asked the first time copies are turned on). */
+  fun placeChosen(context: Context): Boolean = prefs(context).contains("photos-place")
+
+  /** A place chosen: the copies already made are moved there by the next run, never fetched again. */
+  fun setPlace(context: Context, place: Place) {
+    prefs(context).edit().putString("photos-place", if (place == Place.Gallery) "gallery" else "app").commit()
+    if (on(context, KKind.PHOTOS)) Work.scope.launch { now(context) }
+  }
+
+  /**
+   * The app's own folders for originals, in its private storage (filesDir/photos/…): no other app
+   * reads them, and only these, of all the app keeps, go to a new phone (data_extraction_rules).
+   */
+  fun internalDir(context: Context, hidden: Boolean): File = File(context.filesDir, if (hidden) "photos/hidden" else "photos/normal")
+
+  private fun internalUri(hidden: Boolean, name: String) = "$INTERNAL${if (hidden) "hidden" else "normal"}/$name"
+
+  /** The file a record names inside the app, or null when it names a MediaStore address. */
+  private fun internalFile(context: Context, uri: String): File? =
+    if (uri.startsWith(INTERNAL)) File(context.filesDir, "photos/${uri.removePrefix(INTERNAL)}") else null
+
+  /** The original of photo `id` kept inside the app, if there is one: what the viewer reads first. */
+  fun kept(context: Context, id: String): File? {
+    val name = DriveFiles.keyOf(id)
+    return listOf(false, true).map { File(internalDir(context, it), name) }.firstOrNull { it.isFile && it.length() > 0 }
+  }
+
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   private fun key(kind: KKind) = if (kind == KKind.PHOTOS) "photos" else "drive"
@@ -86,6 +129,31 @@ object KeepCopies {
 
   /** Why copying stopped, when the phone is too full to go on; null otherwise. */
   fun full(context: Context) = prefs(context).getBoolean("full", false)
+
+  /** What the photo and film copies made here take on the phone: in the gallery by MediaStore's own count, and inside the app. */
+  fun photosBytes(context: Context): Long {
+    var sum = File(context.filesDir, "photos").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    for (collection in listOf(images, videos)) {
+      context.contentResolver.query(
+        collection, arrayOf(MediaStore.MediaColumns.SIZE),
+        "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("$PICTURES%"), null,
+      )?.use { c -> while (c.moveToNext()) sum += c.getLong(0) }
+    }
+    return sum
+  }
+
+  /** What Photos' thumbnails and previews take in the app's cache (they are fetched again when wanted). */
+  fun cacheBytes(context: Context): Long =
+    File(context.cacheDir, "photos").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+  /** The thumbnails and previews let go of. */
+  fun clearCache(context: Context) {
+    File(context.cacheDir, "photos").deleteRecursively()
+  }
+
+  /** About how much is still to copy: the sizes the library knows of the photos with no copy yet. */
+  fun leftBytes(engine: AccountInterface): Long =
+    engine.keepPhotosDue(50_000u, emptyList()).sumOf { it.size ?: 0L }
 
   /** The signed-in account's tag, from its phone account: what the work is named for. */
   private fun tag(context: Context): String? = currentAccount(context)?.let { Work.tagOf(context, it) }
@@ -206,7 +274,8 @@ object KeepCopies {
     val p = prefs(context)
     val flag = "recheck-${key(kind)}"
     if (!p.getBoolean(flag, false)) return
-    val gone = engine.keepCopies(kind).filter { it.uri !in here }.map { it.item }
+    // A copy inside the app is there when its file is; one in shared storage when MediaStore lists it.
+    val gone = engine.keepCopies(kind).filter { c -> internalFile(context, c.uri)?.isFile?.not() ?: (c.uri !in here) }.map { it.item }
     if (gone.isNotEmpty()) engine.keepForget(kind, gone)
     p.edit().putBoolean(flag, false).apply()
   }
@@ -214,15 +283,23 @@ object KeepCopies {
   private fun keepPhotos(context: Context, engine: AccountInterface, budget: Budget): Ended {
     val resolver = context.contentResolver
     recheck(context, engine, KKind.PHOTOS, owned(resolver, images, PICTURES).keys + owned(resolver, videos, PICTURES).keys)
+    // Moves first: a photo hidden since its copy was made leaves the gallery before anything new is fetched.
+    relocate(context, engine, budget)?.let { return it }
+    keepDue(context, engine, budget, hidden = false) { skip -> engine.keepPhotosDue(25u, skip) }?.let { return it }
+    return keepDue(context, engine, budget, hidden = true) { skip -> engine.keepHiddenDue(25u, skip) } ?: Ended.Done
+  }
+
+  /** The photos `due` lists copied, a batch at a time, until none are left (null) or the run must stop. */
+  private fun keepDue(context: Context, engine: AccountInterface, budget: Budget, hidden: Boolean, due: (List<String>) -> List<KPhoto>): Ended? {
     // Photos that couldn't be copied this run (no original at Apple, a moment's failure): left for the next.
     val skip = ArrayList<String>()
     while (true) {
-      val due = engine.keepPhotosDue(25u, skip)
-      if (due.isEmpty()) return Ended.Done
-      for (photo in due) {
+      val batch = due(skip)
+      if (batch.isEmpty()) return null
+      for (photo in batch) {
         budget.stop(photo.size)?.let { return it }
         val copied = try {
-          copyPhoto(context, engine, photo)
+          copyPhoto(context, engine, photo, hidden)
         } catch (x: Exception) {
           if (!x.fromEngine() && x !is java.io.IOException && x !is IllegalStateException && x !is SecurityException) throw x
           android.util.Log.w("DroiCloud", "A photo's copy wasn't made this time: ${x.javaClass.simpleName}")
@@ -233,17 +310,133 @@ object KeepCopies {
     }
   }
 
-  /** The photo's original fetched into the cache, then into Pictures/Skykeep, then recorded. */
-  private fun copyPhoto(context: Context, engine: AccountInterface, photo: KPhoto): Boolean {
+  /**
+   * The photo's original fetched into the cache, then put where it belongs (inside the app when
+   * hidden or so chosen, else Pictures/DroiCloud), then recorded. One already there with no
+   * record (brought over from another phone, or this app's own after its library was removed)
+   * is taken as it is, not fetched again.
+   */
+  private fun copyPhoto(context: Context, engine: AccountInterface, photo: KPhoto, hidden: Boolean): Boolean {
+    if (hidden || place(context) == Place.App) {
+      val target = File(internalDir(context, hidden), DriveFiles.keyOf(photo.id))
+      val whole = target.isFile && target.length() > 0 && (photo.size == null || target.length() == photo.size)
+      if (!whole) {
+        val staged = staged(context, photo.id)
+        try {
+          if (!engine.photoFile(photo.id, PSize.ORIGINAL, staged.path)) return false
+          target.parentFile?.mkdirs()
+          // The cache and the app's files are on one disk: a rename, so the file appears whole.
+          if (!staged.renameTo(target)) staged.copyTo(target, overwrite = true)
+        } finally {
+          staged.delete()
+        }
+      }
+      engine.keepDone(KKind.PHOTOS, photo.id, internalUri(hidden, target.name), target.length(), null)
+      return true
+    }
+    val name = publicName(photo.name)
+    val collection = if (photo.video) videos else images
+    found(context.contentResolver, collection, name, photo.size)?.let {
+      engine.keepDone(KKind.PHOTOS, photo.id, it.toString(), photo.size ?: 0, null)
+      return true
+    }
     val staged = staged(context, photo.id)
     try {
       if (!engine.photoFile(photo.id, PSize.ORIGINAL, staged.path)) return false
-      val name = publicName(photo.name)
-      val uri = insert(context.contentResolver, if (photo.video) videos else images, PICTURES, name, mimeOf(name, photo.video), staged, photo.takenAt * 1000)
+      val uri = insert(context.contentResolver, collection, PICTURES, name, mimeOf(name, photo.video), staged, photo.takenAt * 1000)
       engine.keepDone(KKind.PHOTOS, photo.id, uri.toString(), staged.length(), null)
       return true
     } finally {
       staged.delete()
+    }
+  }
+
+  /**
+   * A copy of this name and size already in Pictures/DroiCloud, made before the record of it was
+   * lost (the library removed, or the app installed again, when Android lets it read the photos).
+   */
+  private fun found(resolver: ContentResolver, collection: Uri, name: String, size: Long?): Uri? {
+    if (size == null) return null
+    return resolver.query(
+      collection, arrayOf(MediaStore.MediaColumns._ID),
+      "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.SIZE} = ?",
+      arrayOf(PICTURES, name, size.toString()), null,
+    )?.use { c -> if (c.moveToFirst()) ContentUris.withAppendedId(collection, c.getLong(0)) else null }
+  }
+
+  private enum class Where { App, Hidden, Gallery }
+
+  private fun whereOf(uri: String) = when {
+    uri.startsWith("${INTERNAL}hidden/") -> Where.Hidden
+    uri.startsWith(INTERNAL) -> Where.App
+    else -> Where.Gallery
+  }
+
+  /**
+   * Every copy moved to where it belongs now: a hidden photo's inside the app, apart; the rest
+   * where the person chose. Moved, never fetched again: written whole in the new place,
+   * recorded, and only then taken from the old one, so a run cut short loses nothing.
+   */
+  private fun relocate(context: Context, engine: AccountInterface, budget: Budget): Ended? {
+    val hidden = engine.keepHiddenCopies().toHashSet()
+    val gallery = place(context) == Place.Gallery
+    for (copy in engine.keepCopies(KKind.PHOTOS)) {
+      val want = when {
+        copy.item in hidden -> Where.Hidden
+        gallery -> Where.Gallery
+        else -> Where.App
+      }
+      if (whereOf(copy.uri) == want) continue
+      if (budget.out()) return Ended.More
+      if (!budget.room(null)) return Ended.Full
+      try {
+        move(context, engine, copy, want)
+      } catch (x: Exception) {
+        if (!x.fromEngine() && x !is java.io.IOException && x !is IllegalStateException && x !is SecurityException) throw x
+        android.util.Log.w("DroiCloud", "A photo's copy wasn't moved this time: ${x.javaClass.simpleName}")
+      }
+    }
+    return null
+  }
+
+  private fun move(context: Context, engine: AccountInterface, copy: KCopy, to: Where) {
+    val resolver = context.contentResolver
+    val from = internalFile(context, copy.uri)
+    val source = if (from == null) Uri.parse(copy.uri) else null
+    val present = from?.isFile ?: runCatching { resolver.openFileDescriptor(source!!, "r")?.use { true } ?: false }.getOrDefault(false)
+    // Deleted from where it was: let go of, so it is made again where it now belongs.
+    if (!present) { engine.keepForget(KKind.PHOTOS, listOf(copy.item)); return }
+    val uri: String
+    val size: Long
+    if (to == Where.Gallery) {
+      val item = engine.photoItem(copy.item) ?: return
+      val name = publicName(item.filename ?: "IMG_${copy.item.filter(Char::isLetterOrDigit).take(16)}.${if (item.video) "MOV" else "JPG"}")
+      val made = insert(resolver, if (item.video) videos else images, PICTURES, name, mimeOf(name, item.video), from!!, item.takenAt * 1000)
+      uri = made.toString()
+      size = from.length()
+    } else {
+      val target = File(internalDir(context, to == Where.Hidden), DriveFiles.keyOf(copy.item)).also { it.parentFile?.mkdirs() }
+      if (from != null) {
+        // Between the app's own two folders: one disk, a rename.
+        if (!from.renameTo(target)) from.copyTo(target, overwrite = true)
+      } else {
+        val part = File(target.path + ".part")
+        try {
+          (resolver.openInputStream(source!!) ?: throw java.io.IOException("not readable")).use { input -> part.outputStream().use { input.copyTo(it) } }
+          if (!part.renameTo(target)) throw java.io.IOException("not moved")
+        } finally {
+          part.delete()
+        }
+      }
+      uri = internalUri(to == Where.Hidden, target.name)
+      size = target.length()
+    }
+    engine.keepDone(KKind.PHOTOS, copy.item, uri, size, null)
+    // The old copy goes only once the new one is whole and recorded.
+    if (from != null) from.delete()
+    else runCatching { resolver.delete(source!!, null, null) }.onFailure {
+      // Not this install's own file (made before the app was installed again): Android won't let it go unasked.
+      android.util.Log.w("DroiCloud", "A gallery copy couldn't be removed: ${it.javaClass.simpleName}")
     }
   }
 

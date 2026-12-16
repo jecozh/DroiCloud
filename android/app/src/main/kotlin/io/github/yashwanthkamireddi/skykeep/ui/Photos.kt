@@ -29,6 +29,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -39,6 +41,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -300,6 +303,17 @@ private val LIBRARY_BAR = 92.dp
 /** Height of the Search field's row, below the status bar. */
 private val SEARCH_BAR = 68.dp
 
+/**
+ * A page's own filter (an album, Favorites…), as the iPhone's album filter: what of its photos
+ * are shown, read from the index's marks (kind in the low two bits, 4 for a favorite).
+ */
+private enum class PageFilter(@StringRes val label: Int, val keep: (Int) -> Boolean) {
+  All(R.string.photos_all_items, { true }),
+  Favorites(R.string.photos_favorites, { it and 4 != 0 }),
+  Photos(R.string.photos_photos, { it and 3 != 1 }),
+  Videos(R.string.photos_videos, { it and 3 == 1 }),
+}
+
 /** The Library filter's real views: every one is a view the engine can actually show. */
 private val FILTER_VIEWS = listOf(
   "library" to R.string.photos_library,
@@ -316,11 +330,68 @@ private val FILTER_VIEWS = listOf(
 private sealed interface Cell {
   data class Month(val label: String, val first: Int) : Cell
   data class Photo(val at: Int) : Cell
+
+  /**
+   * A row of photos kept in their own shapes (the aspect-ratio grid): their places in the index,
+   * each one's width over height, and the row's height in dp. Every photo in it is as wide as its
+   * shape makes it at that height, so a full row is exactly as wide as the screen.
+   */
+  data class Strip(val ats: List<Int>, val ratios: List<Float>, val height: Float) : Cell
 }
+
+/** What laying out rows of photos in their own shapes needs: the width to fill and the height to aim for, in dp. */
+private class Justify(val widthDp: Float, val targetDp: Float)
+
+/**
+ * How the Library draws its photos, chosen in the filter menu's View Options: every one cropped
+ * square (the default); the iPhone's Aspect Ratio Grid, as many a row as ever, each whole inside
+ * its square; or Fill, rows that keep each photo's shape and run edge to edge.
+ */
+private enum class GridStyle(val key: String, @StringRes val label: Int) {
+  Square("square", R.string.photos_grid_square),
+  Fit("aspect", R.string.photos_aspect_grid),
+  Fill("fill", R.string.photos_grid_fill),
+}
+
+/** A photo's width over its height, from the index (thousandths), held to shapes a cell can still show. */
+private fun aspectOf(idx: PIndex, at: Int): Float = ((idx.aspects.getOrNull(at)?.toInt() ?: 1000) / 1000f).coerceIn(0.25f, 4f)
 
 /** A month as the person's language writes it with its year: "October 2026", "Oktober 2026", "2026年10月". */
 private fun monthYear(): DateTimeFormatter =
   DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMy"), Locale.getDefault())
+
+/**
+ * What the Library's second line says about syncing, after its count ("1,614 items • Syncing"):
+ * the short word `status`, and, when it is touched, the alert that says more (`title` and
+ * `message`) with its one action: `action` runs `onAction` (a plain OK when there is none).
+ */
+internal class PhotoSyncNote(
+  val status: String, val syncing: Boolean, val message: String,
+  val action: String? = null, val onAction: (() -> Unit)? = null,
+) {
+  /** iCloud waits on the person's approval (Advanced Data Protection): the alert rises by itself, unless they said not to. */
+  var approval = false
+}
+
+/**
+ * Whether the Library raises its alert by itself when iCloud waits on an approval: on unless the
+ * person chose Don't Remind Me (or turned it off in Settings), after which the Library's second
+ * line alone says so. At most once each launch, so it never comes back while they are looking.
+ */
+internal object ApprovalAlert {
+  private fun prefs(context: Context) = context.getSharedPreferences("photos_ui", Context.MODE_PRIVATE)
+
+  fun on(context: Context) = prefs(context).getBoolean("approval_alert", true)
+
+  fun set(context: Context, on: Boolean) {
+    prefs(context).edit().putBoolean("approval_alert", on).apply()
+    // Turned back on: the next wait on an approval is said again, this launch too.
+    if (on) raised = false
+  }
+
+  /** Raised already since the app started. */
+  var raised = false
+}
 
 /** How the Library groups its photos, as the iOS Photos app's Years / Months / Days / All. */
 internal enum class Zoom(val columns: Int, @StringRes val label: Int) {
@@ -330,11 +401,18 @@ internal enum class Zoom(val columns: Int, @StringRes val label: Int) {
   All(5, R.string.photos_all),
 }
 
-/** The grid's rows: a heading before each group (a month by default), in the index's order. */
-private fun cells(idx: PIndex, zoom: Zoom? = Zoom.Months, newestFirst: Boolean = true): List<Cell> {
+/**
+ * The grid's rows: a heading before each group (a month by default), in the index's order. With
+ * `justify` the photos of a group are laid in rows that keep their own shapes (not at Years,
+ * where they are too small to tell apart).
+ */
+private fun cells(idx: PIndex, zoom: Zoom? = Zoom.Months, newestFirst: Boolean = true, justify: Justify? = null, only: ((Int) -> Boolean)? = null): List<Cell> {
   // Oldest first (the iPhone's order, newest photos at the foot) walks the index from its end.
-  val order = if (newestFirst) idx.ids.indices else idx.ids.indices.reversed()
-  if (zoom == Zoom.All) return order.map { Cell.Photo(it) }
+  val all = if (newestFirst) idx.ids.indices else idx.ids.indices.reversed()
+  // A page's own filter (an album's Favorites, Videos…) keeps its photos alone.
+  val order: List<Int> = if (only != null) all.filter(only) else all.toList()
+  val shaped = if (justify != null && zoom != Zoom.Years) justify else null
+  if (zoom == Zoom.All) return if (shaped != null) strips(order, idx, shaped) else order.map { Cell.Photo(it) }
   val zone = ZoneId.systemDefault()
   val pattern = when (zoom) {
     Zoom.Years -> "y"
@@ -344,6 +422,12 @@ private fun cells(idx: PIndex, zoom: Zoom? = Zoom.Months, newestFirst: Boolean =
   val format = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), pattern), Locale.getDefault())
   val out = ArrayList<Cell>(idx.ids.size + idx.ids.size / 20 + 1)
   var group: Any? = null
+  val pending = ArrayList<Int>()
+  fun flush() {
+    if (pending.isEmpty()) return
+    if (shaped != null) out += strips(pending, idx, shaped) else pending.forEach { out += Cell.Photo(it) }
+    pending.clear()
+  }
   for (i in order) {
     val at = Instant.ofEpochSecond(idx.taken[i]).atZone(zone)
     val g: Any = when (zoom) {
@@ -352,11 +436,40 @@ private fun cells(idx: PIndex, zoom: Zoom? = Zoom.Months, newestFirst: Boolean =
       else -> YearMonth.from(at)
     }
     if (g != group) {
+      flush()
       group = g
       out += Cell.Month(format.format(at), i)
     }
-    out += Cell.Photo(i)
+    pending += i
   }
+  flush()
+  return out
+}
+
+/**
+ * Photos in rows that keep their shapes, as the iPhone's aspect-ratio grid has them: each row
+ * takes photos until, side by side at the height aimed for, they fill the width, then is made
+ * exactly that wide by changing the one height they share. The last row, short of the width, is
+ * left at the height aimed for rather than stretched.
+ */
+private fun strips(photos: List<Int>, idx: PIndex, j: Justify): List<Cell> {
+  val gap = 2f
+  val out = ArrayList<Cell>()
+  // A panorama or a tall screenshot is held to a shape a row can still share with others.
+  fun ratio(i: Int) = ((idx.aspects.getOrNull(i)?.toInt() ?: 1000) / 1000f).coerceIn(0.5f, 2.2f)
+  var row = ArrayList<Int>()
+  var sum = 0f
+  for (i in photos) {
+    row += i
+    sum += ratio(i)
+    val room = j.widthDp - gap * (row.size - 1)
+    if (sum * j.targetDp >= room) {
+      out += Cell.Strip(row.toList(), row.map(::ratio), room / sum)
+      row = ArrayList()
+      sum = 0f
+    }
+  }
+  if (row.isNotEmpty()) out += Cell.Strip(row.toList(), row.map(::ratio), j.targetDp)
   return out
 }
 
@@ -492,11 +605,18 @@ internal fun PhotosPage(
   onAtEarliest: (Boolean) -> Unit = {},
   onScrollStart: () -> Unit = {},
   jumpToNewest: Int = 0,
+  accountButton: (@Composable () -> Unit)? = null,
+  syncNote: PhotoSyncNote? = null,
+  // A place opened from Collections is a page of its own: `startKey` is the place it shows and
+  // `onClose` returns to Collections. Both null is the Library page itself.
+  startKey: String? = null,
+  onClose: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var key by rememberSaveable { mutableStateOf("library") }
-  var hiddenOpen by remember { mutableStateOf(false) }
+  var key by rememberSaveable { mutableStateOf(startKey ?: "library") }
+  // A page opened for Hidden was unlocked before it opened (Collections asks).
+  var hiddenOpen by remember { mutableStateOf(startKey == "hidden") }
   var albums by remember { mutableStateOf<List<PAlbum>>(emptyList()) }
   var shared by remember { mutableStateOf<List<PSharedAlbum>>(emptyList()) }
   var library by remember { mutableStateOf<PLibraryChoice?>(null) }
@@ -510,15 +630,31 @@ internal fun PhotosPage(
   // The photo the viewer is showing right now (updates as the user pages); null when closed.
   var viewingIndex by remember { mutableStateOf<Int?>(null) }
   var columns by rememberSaveable { mutableIntStateOf(5) }
-  // Where the newest photos sit: at the top (the default) or at the foot, as the iPhone has it.
+  // Where the newest photos sit: at the foot (the default), as the iPhone has it, or at the top.
   // Kept across launches.
   val uiPrefs = remember { context.getSharedPreferences("photos_ui", Context.MODE_PRIVATE) }
-  var newestBottom by rememberSaveable { mutableStateOf(uiPrefs.getBoolean("newest_bottom", false)) }
+  var newestBottom by rememberSaveable { mutableStateOf(uiPrefs.getBoolean("newest_bottom", true)) }
+  // Square, the iPhone's Aspect Ratio Grid, or Fill. "aspect_grid" was Fill before it had a name.
+  var gridStyle by rememberSaveable {
+    mutableStateOf(
+      uiPrefs.getString("grid_style", null)?.let { k -> GridStyle.entries.firstOrNull { it.key == k } }
+        ?: if (uiPrefs.getBoolean("aspect_grid", false)) GridStyle.Fill else GridStyle.Square,
+    )
+  }
   var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
   // Select enters this mode with nothing picked yet; long-press does too. It ends on Cancel,
   // Back, or leaving the view. Distinct from `selected` so the bar can show before a first tap.
   var selecting by remember { mutableStateOf(false) }
   var filterOpen by remember { mutableStateOf(false) }
+  var noteOpen by remember { mutableStateOf(false) }
+  // Waiting on an approval: the Library (never a page opened from Collections) says so once by itself.
+  val approval = syncNote?.approval == true
+  LaunchedEffect(approval) {
+    if (approval && startKey == null && onClose == null && !ApprovalAlert.raised && ApprovalAlert.on(context)) {
+      ApprovalAlert.raised = true
+      noteOpen = true
+    }
+  }
   var moreOpen by remember { mutableStateOf(false) }
   // Where the filter button sits (in root pixels), so its menu opens from it.
   var filterAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
@@ -534,6 +670,10 @@ internal fun PhotosPage(
   // The iCloud Photos app's Library, in its own task, uses the immersive header. It stays in
   // selection too, so the title and the filter/Select controls share one row as in Photos.
   val heroLibrary = standalone && key == "library" && !search
+  // A page of its own in the iCloud Photos app (an album, Favorites…): its own filter and the
+  // Library's view options, from the same round button.
+  val pageOwn = standalone && !heroLibrary && !search
+  var pageFilter by remember(key) { mutableStateOf(PageFilter.All) }
   // Let the owner hide its bottom tab bar while photos are being selected (the Photos app does).
   // Searching hides the owner's tab bar too, so the keyboard and results have the screen.
   LaunchedEffect(selectingNow, search) { onSelectionChange(selectingNow || search) }
@@ -563,14 +703,16 @@ internal fun PhotosPage(
     val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
       if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         hiddenOpen = false
-        if (key == "hidden") { open = null; key = "library" }
+        if (key == "hidden") { open = null; if (onClose != null) onClose() else key = "library" }
       }
     }
     lifecycle.addObserver(watch)
     onDispose { lifecycle.removeObserver(watch) }
   }
 
-  LaunchedEffect(Unit) { syncPhotos(context) }
+  // Asking Apple whether anything is new, and the upload banners, belong to the Library page: a
+  // place opened over Collections leaves them to it.
+  LaunchedEffect(Unit) { if (startKey == null) syncPhotos(context) }
   DisposableEffect(Unit) {
     val stop = Outcome.watch(context) { generation++ }
     onDispose { stop() }
@@ -590,6 +732,7 @@ internal fun PhotosPage(
   // ended with everything gone is said once and let go of; one with failures stays until OK.
   var uploads by remember { mutableStateOf<List<SendToIphone.Upload>>(emptyList()) }
   LaunchedEffect(Unit) {
+    if (startKey != null) return@LaunchedEffect
     var ended = emptySet<String>()
     while (true) {
       val now = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
@@ -639,6 +782,16 @@ internal fun PhotosPage(
     if (to == "hidden") unlock(context) { hiddenOpen = true; key = "hidden" } else key = to
   }
 
+  // A place picked in Collections opens as a page of its own over it (Hidden once proven), and
+  // Back returns to Collections as it was. It closes too when Collections is left by its tab bar.
+  var placeKey by rememberSaveable { mutableStateOf<String?>(null) }
+  var lastPlace by remember { mutableStateOf(placeKey ?: "library") }
+  if (placeKey != null) lastPlace = placeKey!!
+  fun openPlace(to: String) {
+    if (to == "hidden") unlock(context) { placeKey = "hidden" } else placeKey = to
+  }
+  LaunchedEffect(collections) { if (!collections) placeKey = null }
+
   /**
    * A flag on photos: recorded and shown at once (the index is read again), then sent by a
    * Photos sync, which sends what waits before it reads. Asked for once the Undo has had its
@@ -660,11 +813,12 @@ internal fun PhotosPage(
     if (result.isSuccess) syncPhotos(context)
   }
 
-  BackHandler(enabled = selectingNow || collections || search || key != "library") {
+  BackHandler(enabled = selectingNow || collections || search || key != "library" || onClose != null) {
     when {
       selectingNow -> { selected = emptySet(); selecting = false }
       search -> onSearchChange(false)
       collections -> onCollectionsChange(false)
+      onClose != null -> onClose()
       else -> key = "library"
     }
   }
@@ -672,33 +826,40 @@ internal fun PhotosPage(
   val idx = index
   // The viewer is no longer an early return that replaces the grid: it overlays the grid (below,
   // after the grid Box) and grows from / shrinks back to the tapped thumbnail's bounds.
-  if (collections) {
-    Collections(
-      engine, albums, shared, library, onBack = { onCollectionsChange(false) }, onOpen = ::go,
-      standalone = standalone,
-      onLibrary = { which ->
-        scope.launch {
-          withContext(Dispatchers.IO) { runCatching { engine.photoSetLibrary(which) } }
-          generation++
-        }
-      },
-    )
-    return
-  }
+  // Collections is a layer over the Library too (below), not a replacement for it: the grid keeps
+  // its place and its state under it, so coming back is not a rebuild that flashes, and the two
+  // fade into one another instead of swapping.
 
   val grid = rememberLazyGridState()
   val collapse = rememberCollapse(grid)
   // Xiaomi's Gallery title names the dates of the photos actually on screen, not the whole
   // library. Item 0 is the header; the remaining items are photos in the immersive Library.
   val spanRange = stringResource(R.string.photos_span)
-  val rows = remember(idx, heroLibrary, zoom, newestBottom) { idx?.let { if (heroLibrary) cells(it, zoom, !newestBottom) else cells(it) } }
+  val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+  val shaped = gridStyle == GridStyle.Fill && (heroLibrary || pageOwn)
+  // Rows that keep the photos' shapes depend on how many the person has asked for across, and
+  // on the width they fill (inside the page's margins on a page of its own).
+  val rowWidth = if (pageOwn) screenWidthDp - 2 * Space.page.value else screenWidthDp
+  val justify = if (shaped) Justify(rowWidth, rowWidth / columns) else null
+  val rows = remember(idx, heroLibrary, zoom, newestBottom, shaped, if (shaped) columns else 0, screenWidthDp, pageFilter) {
+    idx?.let { i ->
+      if (heroLibrary) cells(i, zoom, !newestBottom, justify)
+      // A page of its own keeps its own order (an album's), drawn as chosen and filtered as chosen.
+      else if (pageOwn) cells(i, justify = justify, only = pageFilter.takeIf { it != PageFilter.All }?.let { f -> { at -> f.keep(i.marks[at].toInt()) } })
+      else cells(i)
+    }
+  }
   // The photos on screen, found through the rows (headings are rows too, and are skipped).
   val visibleTimes by remember(grid, idx, rows) {
     derivedStateOf {
       val index = idx
-      if (index == null || rows == null) emptyList() else grid.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-        val photo = rows.getOrNull(info.index - 1) as? Cell.Photo
-        photo?.let { index.taken.getOrNull(it.at)?.takeIf { t -> t > 0 } }
+      if (index == null || rows == null) emptyList() else grid.layoutInfo.visibleItemsInfo.flatMap { info ->
+        val ats = when (val cell = rows.getOrNull(info.index - 1)) {
+          is Cell.Photo -> listOf(cell.at)
+          is Cell.Strip -> cell.ats
+          else -> emptyList()
+        }
+        ats.mapNotNull { index.taken.getOrNull(it)?.takeIf { t -> t > 0 } }
       }
     }
   }
@@ -706,7 +867,7 @@ internal fun PhotosPage(
   // Years / Months / Days / All is not always there: it takes the tab bar's place only once the
   // grid is scrolled to the earliest photos (the far end from the newest), and the owner draws it.
   // Opening, changing the order or changing the grouping puts the grid at the newest photos.
-  LaunchedEffect(idx != null, newestBottom, heroLibrary) {
+  LaunchedEffect(idx != null, newestBottom, heroLibrary, shaped) {
     val n = rows?.size ?: return@LaunchedEffect
     // Never reposition the grid while a photo is open over it (it would shift the list behind the
     // viewer, so closing lands somewhere else).
@@ -758,6 +919,10 @@ internal fun PhotosPage(
   // Outer box holds the grid and, over it, the photo viewer that grows from the tapped thumbnail.
   Box(Modifier.fillMaxSize()) {
    Box(Modifier.fillMaxSize()) {
+    // A page of its own (an album, Favorites…): the photos inside the page's margins, and its
+    // title and month headings starting where the first photo does, as iPadOS has them.
+    val inset = !heroLibrary && !search
+    val margin = if (inset) Space.page else 0.dp
     val header: @Composable () -> Unit = {
       Column {
         if (heroLibrary) {
@@ -774,6 +939,7 @@ internal fun PhotosPage(
               val n = i.ids.size
               listOfNotNull(span(i, stringResource(R.string.photos_span)), pluralStringResource(R.plurals.photos_items, n, n)).joinToString(" · ")
             },
+            start = 0.dp,
           )
         }
         if (!selectingNow && key == "library") uploads.forEach { up ->
@@ -796,8 +962,8 @@ internal fun PhotosPage(
       }
     }
     when {
-      idx == null -> Column { header(); Loading() }
-      idx.ids.isEmpty() -> Column {
+      idx == null -> Column(Modifier.padding(horizontal = margin)) { header(); Loading() }
+      idx.ids.isEmpty() -> Column(Modifier.padding(horizontal = margin)) {
         header()
         EmptyState(
           if (key == "deleted") R.drawable.ic_trash else if (key == "favorites") R.drawable.ic_heart else if (search) R.drawable.ic_search else R.drawable.ic_photos,
@@ -813,13 +979,15 @@ internal fun PhotosPage(
       }
       else -> Grid(
         engine, idx, rows ?: emptyList(), columns, selected, grid, header, thumbBounds,
+        fit = gridStyle == GridStyle.Fit && (heroLibrary || pageOwn),
         onColumns = { columns = it },
         onTap = { i, b ->
           val id = idx.ids[i]
           if (selectingNow) selected = if (id in selected) selected - id else selected + id else { openBounds = b; open = i }
         },
         onHold = { i -> selecting = true; selected = selected + idx.ids[i] },
-        modifier = Modifier.fillMaxSize(),
+        inset = inset,
+        modifier = Modifier.fillMaxSize().padding(horizontal = margin),
       )
     }
     if (search) {
@@ -832,13 +1000,17 @@ internal fun PhotosPage(
       // scrolled away it names the dates on screen.
       val atNewest = if (newestBottom) !grid.canScrollForward else !grid.canScrollBackward
       val total = idx?.ids?.size ?: 0
-      val title = if (atNewest && total > 0) pluralStringResource(R.plurals.photos_items, total, total)
+      // With something to say about syncing the count stays in the line, whatever is on screen,
+      // so "1,614 items • Syncing" reads the same as the photos scroll.
+      val title = if ((atNewest || syncNote != null) && total > 0) pluralStringResource(R.plurals.photos_items, total, total)
         else visibleSpan
         ?: idx?.let { dateSpan(it, spanRange) }
         ?: stringResource(R.string.photos_library)
       LibraryTopBar(
         // The span already names its years, so no separate year line.
         title, null, selectingNow,
+        note = syncNote,
+        onNote = { noteOpen = true },
         fade = barFade,
         onFilter = { filterOpen = true },
         onMore = { moreOpen = true },
@@ -869,8 +1041,14 @@ internal fun PhotosPage(
     } else {
       TopBar(
         place.title(), collapse,
-        onBack = if (key != "library") ({ key = "library" }) else null, backLabel = stringResource(R.string.photos_library),
+        onBack = onClose ?: if (key != "library") ({ key = "library" }) else null, backLabel = stringResource(if (onClose != null) R.string.photos_collections else R.string.photos_library),
+        // The page's own large title is enough: only the back button floats over the photos.
+        bare = true,
       ) {
+        // The filter, as on the Library: this page's own filter and the view options.
+        if (pageOwn) Box(Modifier.onGloballyPositioned { filterAnchor = it.boundsInRoot() }.graphicsLayer { alpha = if (filterOpen) 0f else 1f }) {
+          BarButton(R.drawable.ic_filter, stringResource(R.string.photos_filter), { filterOpen = true }, tint = if (pageFilter != PageFilter.All) mark(Palette.App.Photos) else MaterialTheme.colorScheme.onSurface)
+        }
         // Upload, in the library only: what is picked goes to the library (not to an album).
         if (key == "library") BarButton(R.drawable.ic_add, stringResource(R.string.photos_upload), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, tint = mark(Palette.App.Photos))
         // In the standalone app Collections is a tab in the bottom bar, not a top-right button.
@@ -891,18 +1069,36 @@ internal fun PhotosPage(
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBar.current + if (selectingNow) 72.dp else 8.dp))
     BackHandler(enabled = filterOpen) { filterOpen = false }
     FilterMenu(
-      open = filterOpen && heroLibrary && !search,
+      open = filterOpen && (heroLibrary || pageOwn) && !search,
       anchor = filterAnchor,
       onDismiss = { filterOpen = false },
     ) {
-      FILTER_VIEWS.forEach { (viewKey, label) ->
+      if (pageOwn) {
+        // An album's photos filtered where they are; the Library's views would leave the album.
+        PageFilter.entries.forEach { f ->
+          FilterMenuRow(stringResource(f.label), checked = pageFilter == f) { filterOpen = false; pageFilter = f }
+        }
+      } else FILTER_VIEWS.forEach { (viewKey, label) ->
         FilterMenuRow(stringResource(label), checked = viewKey == key) { go(viewKey) }
       }
       FilterMenuDivider()
-      FilterMenuRow(stringResource(R.string.photos_newest_bottom), checked = newestBottom) {
-        filterOpen = false
-        newestBottom = !newestBottom
-        uiPrefs.edit().putBoolean("newest_bottom", newestBottom).apply()
+      // View Options: the three ways of drawing the photos, one of them ticked.
+      FilterMenuLabel(stringResource(R.string.photos_view_options))
+      GridStyle.entries.forEach { style ->
+        FilterMenuRow(stringResource(style.label), checked = gridStyle == style) {
+          filterOpen = false
+          gridStyle = style
+          uiPrefs.edit().putString("grid_style", style.key).remove("aspect_grid").apply()
+        }
+      }
+      // The Library's order; a page of its own keeps its own (an album's, as it is in iCloud).
+      if (!pageOwn) {
+        FilterMenuDivider()
+        FilterMenuRow(stringResource(R.string.photos_newest_bottom), checked = newestBottom) {
+          filterOpen = false
+          newestBottom = !newestBottom
+          uiPrefs.edit().putBoolean("newest_bottom", newestBottom).apply()
+        }
       }
     }
    }
@@ -919,7 +1115,7 @@ internal fun PhotosPage(
        // Scroll the grid so the current photo's cell is laid out, so exitBounds can resolve.
        ensureVisible = {
          val i = viewingIndex ?: at
-         val r = (rows ?: emptyList()).indexOfFirst { it is Cell.Photo && it.at == i }
+         val r = (rows ?: emptyList()).indexOfFirst { (it is Cell.Photo && it.at == i) || (it is Cell.Strip && i in it.ats) }
          if (r >= 0) {
            grid.scrollToItem(r + 1) // +1: item 0 is the header
            withFrameNanos {}        // let the cell lay out and report its bounds
@@ -929,6 +1125,55 @@ internal fun PhotosPage(
        onClosed = { open = null; viewingIndex = null },
      ) { requestClose ->
        Viewer(engine, idx, at, readOnly, onClose = requestClose, onPage = { viewingIndex = it }, onFlag = { id, f, on, undo -> flag(listOf(id), f, on, undo) })
+     }
+   }
+   // Collections over the Library, opaque so nothing of the grid is touched through it.
+   AnimatedVisibility(
+     collections,
+     enter = fadeIn(androidx.compose.animation.core.tween(220)),
+     exit = fadeOut(androidx.compose.animation.core.tween(180)),
+   ) {
+     Box(
+       Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+     ) {
+       Collections(
+         engine, albums, shared, library, onBack = { onCollectionsChange(false) }, onOpen = ::openPlace,
+         standalone = standalone,
+         accountButton = accountButton,
+         onLibrary = { which ->
+           scope.launch {
+             withContext(Dispatchers.IO) { runCatching { engine.photoSetLibrary(which) } }
+             generation++
+           }
+         },
+       )
+     }
+   }
+   // The alert behind the Library's sync line: what it means and the one thing to do about it.
+   if (noteOpen && syncNote != null) {
+     val buttons = buildList {
+       add(GlassButton(syncNote.action ?: stringResource(R.string.action_ok), bold = true) { noteOpen = false; syncNote.onAction?.invoke() })
+       // An approval can be left to the Library's line alone from now on (Settings turns it back on).
+       if (syncNote.approval) add(GlassButton(stringResource(R.string.photos_sync_dont_remind)) { noteOpen = false; ApprovalAlert.set(context, false) })
+       if (syncNote.onAction != null) add(GlassButton(stringResource(R.string.action_cancel)) { noteOpen = false })
+     }
+     GlassAlert(syncNote.status, syncNote.message, buttons) { noteOpen = false }
+   }
+   // A place opened from Collections: a page of its own over it, sliding in as a pushed page does.
+   AnimatedVisibility(
+     placeKey != null,
+     enter = slideInHorizontally(androidx.compose.animation.core.tween(260)) { it } + fadeIn(androidx.compose.animation.core.tween(200)),
+     exit = slideOutHorizontally(androidx.compose.animation.core.tween(220)) { it } + fadeOut(androidx.compose.animation.core.tween(180)),
+   ) {
+     Box(
+       Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+     ) {
+       PhotosPage(
+         engine, standalone = true, startKey = lastPlace, onClose = { placeKey = null },
+         onSelectionChange = onSelectionChange,
+       )
      }
    }
   }
@@ -1204,6 +1449,16 @@ private fun FilterMenuRow(text: String, checked: Boolean, trailing: Int? = null,
   }
 }
 
+/** A small grey heading over a group of the filter menu's lines, as iOS menus name a section. */
+@Composable
+private fun FilterMenuLabel(text: String) {
+  Text(
+    text, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+    style = MaterialTheme.typography.labelMedium,
+    modifier = Modifier.padding(start = 42.dp, end = 20.dp, top = 6.dp, bottom = 2.dp),
+  )
+}
+
 /** The filter menu's break between groups: a faint inset line, as iOS menus have. */
 @Composable
 private fun FilterMenuDivider() {
@@ -1223,6 +1478,8 @@ private fun LibraryTopBar(
   title: String,
   years: String?,
   selecting: Boolean,
+  note: PhotoSyncNote?,
+  onNote: () -> Unit,
   fade: Float,
   onFilter: () -> Unit,
   onMore: () -> Unit,
@@ -1260,7 +1517,7 @@ private fun LibraryTopBar(
       ) {
         // The iPhone's Photos header: a big bold "Library", the dates on screen in small grey
         // beneath it, and on the right a round filter button and a Select capsule.
-        Column(Modifier.weight(1f).padding(top = 10.dp, end = 12.dp)) {
+        Column(Modifier.weight(1f).padding(top = 8.dp, end = 12.dp)) {
           Text(
             stringResource(R.string.photos_library),
             style = MaterialTheme.typography.headlineLarge.copy(shadow = shadow),
@@ -1270,13 +1527,11 @@ private fun LibraryTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
           )
-          val line = listOfNotNull(title.takeIf { it.isNotBlank() }, years).joinToString(" · ")
-          if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium.copy(shadow = shadow), color = ink.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
           verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.padding(top = 14.dp),
+          modifier = Modifier.padding(top = 8.dp),
         ) {
           // Upload stands on its own, left of the filter, rather than inside its menu.
           // The open filter menu covers it; through that glass it would show as a stray mark.
@@ -1291,6 +1546,26 @@ private fun LibraryTopBar(
           }
           LibraryGlassPill(stringResource(if (selecting) R.string.action_cancel else R.string.photos_select), if (selecting) onCancel else onSelect)
         }
+      }
+      // The second line, under the title and the controls so it has the whole width: the count
+      // (or the dates on screen), then, when there is something about syncing, a bullet and it,
+      // with a chevron that says there is more (touched, it opens the alert), as the iPhone's does.
+      val line = listOfNotNull(title.takeIf { it.isNotBlank() }, years).joinToString(" · ")
+      Box(Modifier.fillMaxWidth().padding(start = Space.page + 4.dp, end = Space.page)) {
+        if (note != null) {
+          val said = listOfNotNull(title.takeIf { it.isNotBlank() }, note.status).joinToString(" • ")
+          Row(
+            Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onNote).padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            if (note.syncing) Icon(painterResource(R.drawable.ic_sync), contentDescription = null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+            Text(
+              said, style = MaterialTheme.typography.bodyMedium.copy(shadow = shadow),
+              color = ink.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(painterResource(R.drawable.ic_chevron_right_bold), contentDescription = null, tint = ink.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+          }
+        } else if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium.copy(shadow = shadow), color = ink.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }
@@ -1380,6 +1655,9 @@ private fun Grid(
   engine: AccountInterface, idx: PIndex, rows: List<Cell>, columns: Int, selected: Set<String>,
   state: androidx.compose.foundation.lazy.grid.LazyGridState, header: @Composable () -> Unit,
   thumbBounds: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Rect>,
+  fit: Boolean = false,
+  // Inside the page's margins: the month headings start where the photos do.
+  inset: Boolean = false,
   onColumns: (Int) -> Unit, onTap: (Int, Rect) -> Unit, onHold: (Int) -> Unit, modifier: Modifier,
 ) {
   val months = remember(rows) { rows.withIndex().filter { it.value is Cell.Month }.map { it.index to (it.value as Cell.Month).label } }
@@ -1419,19 +1697,36 @@ private fun Grid(
       item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") { header() }
       items(
         rows.size,
-        key = { i -> when (val c = rows[i]) { is Cell.Month -> "m${c.first}"; is Cell.Photo -> idx.ids[c.at] } },
-        span = { i -> if (rows[i] is Cell.Month) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
-        contentType = { i -> if (rows[i] is Cell.Month) 0 else 1 },
+        key = { i -> when (val c = rows[i]) { is Cell.Month -> "m${c.first}"; is Cell.Photo -> idx.ids[c.at]; is Cell.Strip -> "r${idx.ids[c.ats.first()]}" } },
+        span = { i -> if (rows[i] is Cell.Photo) GridItemSpan(1) else GridItemSpan(maxLineSpan) },
+        contentType = { i -> when (rows[i]) { is Cell.Month -> 0; is Cell.Photo -> 1; is Cell.Strip -> 2 } },
       ) { i ->
         when (val c = rows[i]) {
           is Cell.Month -> Text(
             c.label, style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(start = Space.page + 4.dp, top = if (c.first == 0) 4.dp else 24.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = if (inset) 0.dp else Space.page + 4.dp, top = if (c.first == 0) 4.dp else 24.dp, bottom = 10.dp),
           )
           is Cell.Photo -> {
             val id = idx.ids[c.at]
             val m = idx.marks[c.at].toInt()
-            Thumb(engine, id, px, video = (m and 3) == 1, favorite = (m and 4) != 0, picked = id in selected, boundsReg = thumbBounds, onTap = { b -> onTap(c.at, b) }, onHold = { onHold(c.at) })
+            Thumb(
+              engine, id, px, video = (m and 3) == 1, favorite = (m and 4) != 0, picked = id in selected, boundsReg = thumbBounds,
+              onTap = { b -> onTap(c.at, b) }, onHold = { onHold(c.at) },
+              // The Aspect Ratio Grid: the whole photo inside its square, the rest of the cell left bare.
+              fit = if (fit) aspectOf(idx, c.at) else null,
+            )
+          }
+          // Photos side by side in their own shapes, all as tall as the row.
+          is Cell.Strip -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            c.ats.forEachIndexed { k, at ->
+              val id = idx.ids[at]
+              val m = idx.marks[at].toInt()
+              Thumb(
+                engine, id, px * 2, video = (m and 3) == 1, favorite = (m and 4) != 0, picked = id in selected, boundsReg = thumbBounds,
+                onTap = { b -> onTap(at, b) }, onHold = { onHold(at) },
+                modifier = Modifier.size(width = (c.ratios[k] * c.height).dp, height = c.height.dp),
+              )
+            }
           }
         }
       }
@@ -1467,15 +1762,19 @@ private fun Grid(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean, favorite: Boolean, picked: Boolean, boundsReg: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Rect>, onTap: (Rect) -> Unit, onHold: () -> Unit) {
+private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean, favorite: Boolean, picked: Boolean, boundsReg: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Rect>, onTap: (Rect) -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier.aspectRatio(1f), fit: Float? = null) {
   val context = LocalContext.current
   val picture by produceState(thumbs.get(id), id) { if (value == null) value = thumbnail(context, engine, id, px) }
   // Report this cell's live screen bounds into the registry, so opening grows from it and closing
   // shrinks back to it even after the grid has scrolled; drop the entry when the cell leaves.
   var bounds by remember { mutableStateOf(Rect.Zero) }
   DisposableEffect(id) { onDispose { boundsReg.remove(id) } }
+  // Fitted (`fit`, its width over height): the photo is as large as its square lets it be, centred,
+  // and only it is touched, framed and marked; otherwise it fills the cell.
+  val photo = if (fit != null) Modifier.aspectRatio(fit, matchHeightConstraintsFirst = fit < 1f) else Modifier.fillMaxSize()
+  Box(modifier, contentAlignment = Alignment.Center) {
   Box(
-    Modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    photo.background(MaterialTheme.colorScheme.surfaceContainerHigh)
       .onGloballyPositioned { bounds = it.boundsInRoot(); boundsReg[id] = bounds }
       .combinedClickable(onClick = { onTap(bounds) }, onLongClick = onHold, onLongClickLabel = stringResource(R.string.photos_select)),
   ) {
@@ -1489,6 +1788,7 @@ private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean,
         contentAlignment = Alignment.Center,
       ) { Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.photos_selected_mark), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
     }
+  }
   }
 }
 
@@ -1525,6 +1825,7 @@ private fun SelectionBar(key: String, n: Int, readOnly: Boolean, modifier: Modif
 private fun Collections(
   engine: AccountInterface, albums: List<PAlbum>, shared: List<PSharedAlbum>, library: PLibraryChoice?,
   onBack: () -> Unit, onOpen: (String) -> Unit, onLibrary: (PLibrary) -> Unit, standalone: Boolean = false,
+  accountButton: (@Composable () -> Unit)? = null,
 ) {
   // In the standalone Photos app the two-tab bar is the way back; the system back is handled by
   // PhotosPage, and this page has no separate back arrow.
@@ -1535,6 +1836,11 @@ private fun Collections(
     stringResource(R.string.photos_collections),
     onBack = if (standalone) null else onBack,
     backLabel = stringResource(R.string.photos_library),
+    // The account, top right, as the iPhone's Photos has it: where the settings are opened from.
+    actions = { accountButton?.invoke() },
+    // The photo-only app's pages put their title at the very top, on the controls' row, as its
+    // Library does.
+    titleInBar = standalone,
   ) {
     if (library?.hasShared == true) item {
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Space.page).padding(bottom = 16.dp)) {
@@ -1546,6 +1852,7 @@ private fun Collections(
         }
       }
     }
+    item { SectionHeader(stringResource(R.string.photos_types)) }
     item {
       GroupCard(PLACES.drop(1), inset = 56, modifier = Modifier.padding(horizontal = Space.page)) { p ->
         ListRow(
@@ -2208,11 +2515,26 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
   val picture by produceState<ImageBitmap?>(thumbs.get(id), id) {
     val big = withContext(Dispatchers.IO) {
       val file = cached(context, id, "medium")
-      runCatching { if (file.exists() || engine.photoFile(id, PSize.MEDIUM, file.path)) decode(file, 2048) else null }.getOrNull()
+      runCatching {
+        if (file.exists()) decode(file, 2048)
+        // The original kept inside the app, when there is one: read here, not fetched (a film's
+        // original is no still, so its picture is still Apple's).
+        else (if (!video) io.github.yashwanthkamireddi.skykeep.sync.KeepCopies.kept(context, id)?.let { decode(it, 2048) } else null)
+          ?: if (engine.photoFile(id, PSize.MEDIUM, file.path)) decode(file, 2048) else null
+      }.getOrNull()
     }
     if (big != null) value = big
   }
   var film by remember { mutableStateOf<File?>(null) }
+  // A film's own original when kept inside the app, else Apple's playable version, fetched once.
+  fun filmFile(): File? {
+    val file = cached(context, id, "video")
+    return runCatching {
+      if (file.exists()) file
+      else (if (video) io.github.yashwanthkamireddi.skykeep.sync.KeepCopies.kept(context, id) else null)
+        ?: if (engine.photoFile(id, PSize.VIDEO, file.path)) file else null
+    }.getOrNull()
+  }
   var playing by remember { mutableStateOf(false) }
   // One ExoPlayer per page, released on dispose. Unlike VideoView it replays cleanly: a Live
   // photo can be held again and again. `videoShown` tracks the first rendered frame, so the
@@ -2240,16 +2562,10 @@ private fun Page(engine: AccountInterface, id: String, kind: Int, current: Boole
   }
   LaunchedEffect(current, live) {
     if (!current) playing = false
-    if ((live || current) && film == null) film = withContext(Dispatchers.IO) {
-      val file = cached(context, id, "video")
-      runCatching { if (file.exists() || engine.photoFile(id, PSize.VIDEO, file.path)) file else null }.getOrNull()
-    }
+    if ((live || current) && film == null) film = withContext(Dispatchers.IO) { filmFile() }
   }
   LaunchedEffect(playing) {
-    if (playing && film == null) film = withContext(Dispatchers.IO) {
-      val file = cached(context, id, "video")
-      runCatching { if (file.exists() || engine.photoFile(id, PSize.VIDEO, file.path)) file else null }.getOrNull()
-    }
+    if (playing && film == null) film = withContext(Dispatchers.IO) { filmFile() }
   }
   // Drive the player from `playing`: load and start on press, stop and rewind on release.
   LaunchedEffect(playing, film) {
@@ -2584,5 +2900,77 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onCancel: () -
       modifier = Modifier.weight(1f).focusRequester(focus),
     )
     TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+  }
+}
+
+/** One button of a [GlassAlert]: its words, whether it is the one to take (bold), and what it does. */
+internal class GlassButton(val label: String, val bold: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * An alert as iPadOS 26 draws one: a pane of dark (or light) glass with large rounded corners over
+ * the screen dimmed behind it, the title and message read from the left, and the buttons below as
+ * capsules: the one to take filled in the accent, the others a faint fill. Two sit side by side,
+ * more are stacked with the one to take first.
+ */
+@Composable
+internal fun GlassAlert(title: String, message: String, buttons: List<GlassButton>, onDismiss: () -> Unit) {
+  androidx.compose.ui.window.Dialog(
+    onDismissRequest = onDismiss,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    // The screen behind is dimmed, not blurred, as iPadOS has it.
+    androidx.compose.runtime.SideEffect {
+      (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0.45f)
+    }
+    val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
+    val colours = MaterialTheme.colorScheme
+    val ink = colours.onSurface
+    val shape = RoundedCornerShape(34.dp)
+    Column(
+      Modifier.padding(horizontal = 32.dp).widthIn(max = 360.dp).fillMaxWidth()
+        // The pane's glass: the frost, nearly whole so the words read over any photo, and the lit rim.
+        .shadow(24.dp, shape, ambientColor = extras.shadow, spotColor = extras.shadow)
+        .background(extras.frost.copy(alpha = 0.94f), shape)
+        .background(Color.White.copy(alpha = 0.04f), shape)
+        .border(1.dp, extras.rim, shape)
+        .clip(shape)
+        .padding(14.dp),
+    ) {
+      Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 18.dp)) {
+        Text(
+          title, color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.semantics { heading() },
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(message, color = ink.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyLarge)
+      }
+      // The one to take first in a stack; on the right when two sit side by side, as iPadOS puts it.
+      val first = buttons.filter { it.bold } + buttons.filterNot { it.bold }
+      @Composable
+      fun Capsule(b: GlassButton, modifier: Modifier) {
+        Box(
+          modifier.heightIn(min = 50.dp).clip(CircleShape)
+            .background(if (b.bold) colours.primary else ink.copy(alpha = 0.10f))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = b.onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            b.label, color = if (b.bold) Color.White else ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+          )
+        }
+      }
+      if (buttons.size == 2) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          for (b in first.reversed()) Capsule(b, Modifier.weight(1f))
+        }
+      } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          for (b in first) Capsule(b, Modifier.fillMaxWidth())
+        }
+      }
+    }
   }
 }

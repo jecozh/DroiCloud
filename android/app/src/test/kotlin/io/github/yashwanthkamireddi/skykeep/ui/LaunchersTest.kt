@@ -40,6 +40,19 @@ class LaunchersTest {
     assertEquals(Tab.entries - Tab.Home, aliases().values.map { tabFor(it) })
   }
 
+  /** The manifest's own defaults are LauncherIcons': Photos has its icon, the others only when chosen. */
+  @Test fun onlyPhotosHasItsOwnIconUnlessChosen() {
+    val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+    val list = factory.newDocumentBuilder().parse(File("src/main/AndroidManifest.xml")).getElementsByTagName("activity")
+    val enabled = (0 until list.length).map { list.item(it) as Element }.associate {
+      it.getAttributeNS(android, "name") to (it.getAttributeNS(android, "enabled") != "false")
+    }
+    for (entry in io.github.yashwanthkamireddi.skykeep.LauncherIcons.Entry.entries) {
+      assertEquals(entry.name, entry.default, enabled[".${entry.activity.simpleName}"])
+    }
+    assertEquals(listOf("Photos"), io.github.yashwanthkamireddi.skykeep.LauncherIcons.Entry.entries.filter { it.default }.map { it.name })
+  }
+
   @Test fun skykeepsOwnEntryLeavesTheTabAsItWas() {
     assertNull(tabFor(null))
     assertNull(tabFor(""))

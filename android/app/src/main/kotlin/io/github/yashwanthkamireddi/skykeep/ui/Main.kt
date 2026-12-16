@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -83,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -143,6 +145,8 @@ fun MainScreens(
   // While photos are selected the photo-only app hides its tab bar, as the Photos app does.
   var photoSelecting by remember { mutableStateOf(false) }
   var photoSearch by rememberSaveable { mutableStateOf(false) }
+  // The photo-only app's settings sheet, opened from the account button.
+  var photoSettings by rememberSaveable { mutableStateOf(false) }
   var photoZoom by rememberSaveable { mutableStateOf(Zoom.All) }
   var photoAtEarliest by remember { mutableStateOf(false) }
   // Away from the newest photos the tabs fold into a round button; a tap opens them again.
@@ -184,6 +188,40 @@ fun MainScreens(
   val sync = rememberSyncView(account, asked)
   fun now() { account?.let { asked = System.currentTimeMillis(); syncNow(it) } }
   val full = remember { mutableStateOf(false) }
+  // What the Photos Library's second line says about syncing (and, in blue, what needs the
+  // person). Syncing is said only once it has taken a moment: opening Photos always asks Apple
+  // whether anything is new, and that is over before it would be read.
+  val syncScope = rememberCoroutineScope()
+  val photosActive = io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY in sync.active
+  val photosSyncing by androidx.compose.runtime.produceState(false, photosActive) {
+    if (photosActive) { kotlinx.coroutines.delay(1_200); value = true } else value = false
+  }
+  val photosLast = sync.last[io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY]
+  val syncNote: PhotoSyncNote? = when {
+    photosLast?.asksSignIn() == true -> PhotoSyncNote(
+      stringResource(R.string.photos_sync_sign_in), false, stringResource(R.string.photos_sync_sign_in_detail),
+      stringResource(R.string.photos_sync_do_sign_in), onSignedOut,
+    )
+    photosLast?.paused == true -> PhotoSyncNote(
+      stringResource(R.string.photos_sync_approve), false, stringResource(R.string.photos_sync_approve_detail),
+      stringResource(R.string.photos_sync_do_approve),
+    ) {
+      // One approval on an iPhone covers every service; the sync is asked for again once it lands.
+      syncScope.launch {
+        withContext(Dispatchers.IO) {
+          var step = engine.dataAccessAsk()
+          if (step.state == uniffi.quince_mobile.DataState.WAITING) step = engine.dataAccessFollow()
+        }
+        now()
+      }
+    }.apply { approval = true }
+    photosSyncing -> PhotoSyncNote(stringResource(R.string.photos_sync_syncing), true, stringResource(R.string.photos_sync_syncing_detail))
+    photosLast != null && !photosLast.ok -> PhotoSyncNote(
+      stringResource(R.string.photos_sync_failed), false, stringResource(R.string.photos_sync_failed_detail),
+      stringResource(R.string.action_try_again),
+    ) { now() }
+    else -> null
+  }
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   androidx.compose.runtime.CompositionLocalProvider(LocalFullScreen provides full) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -206,6 +244,14 @@ fun MainScreens(
               collections = photoCollections,
               onCollectionsChange = { photoCollections = it },
               standalone = photoOnly,
+              // The photo-only app has no Home, where the account and Settings are: its
+              // Collections page carries the account, top right, and it opens the photo settings.
+              accountButton = if (photoOnly) ({
+                AccountAvatarButton(
+                  engine, account, stringResource(R.string.settings),
+                  key = sync.last.values.maxOfOrNull { it?.at ?: 0L },
+                ) { photoSettings = true }
+              }) else null,
               onSelectionChange = { photoSelecting = it },
               search = photoSearch,
               onSearchChange = { photoSearch = it },
@@ -213,6 +259,7 @@ fun MainScreens(
               onZoomChange = { photoZoom = it },
               onAtEarliest = { photoAtEarliest = it; photoTabsOpen = false }, onScrollStart = { photoTabsOpen = false; photoZoomHold = false },
               jumpToNewest = photoJump,
+              syncNote = syncNote,
             )
             Tab.Drive -> DrivePage(engine)
             Tab.Reminders -> RemindersPage(
@@ -233,6 +280,8 @@ fun MainScreens(
           }
         }
       }
+      // The photo-only app's settings, about photos alone: a sheet over the Collections page.
+      if (photoSettings) PhotoSettingsSheet(engine) { photoSettings = false }
       if (!full.value && !tabsHidden) {
         if (photoOnly) PhotoTabBar(
           photoCollections, Modifier.align(Alignment.BottomCenter),
@@ -519,6 +568,27 @@ private fun Home(
       item(key = "drive") {
         Spacer(Modifier.height(20.dp))
         DriveCard(engine, online) { onTab(Tab.Drive) }
+      }
+      // Which apps have an icon of their own on the home screen: Photos alone unless chosen.
+      item(key = "icons") {
+        Spacer(Modifier.height(8.dp))
+        GroupLabel(stringResource(R.string.main_icons_section))
+        Group {
+          val entries = listOf(
+            Triple(io.github.yashwanthkamireddi.skykeep.LauncherIcons.Entry.Photos, R.string.app_photos, R.drawable.app_photos),
+            Triple(io.github.yashwanthkamireddi.skykeep.LauncherIcons.Entry.Reminders, R.string.app_reminders, R.drawable.app_reminders),
+            Triple(io.github.yashwanthkamireddi.skykeep.LauncherIcons.Entry.Notes, R.string.app_notes, R.drawable.app_notes),
+            Triple(io.github.yashwanthkamireddi.skykeep.LauncherIcons.Entry.Drive, R.string.icloud_drive, R.drawable.app_drive),
+          )
+          entries.forEachIndexed { i, (entry, name, icon) ->
+            var shown by remember(entry) { mutableStateOf(io.github.yashwanthkamireddi.skykeep.LauncherIcons.shown(context, entry)) }
+            IconSwitchRow(icon, stringResource(name), shown) {
+              shown = it; io.github.yashwanthkamireddi.skykeep.LauncherIcons.set(context, entry, it)
+            }
+            if (i < entries.lastIndex) RowDivider(70.dp)
+          }
+        }
+        GroupFooter(stringResource(R.string.main_icons_footer))
       }
     }
   }
@@ -807,47 +877,6 @@ private fun SyncSwitch(account: Account?, authority: String, title: String, deta
 private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account: Account?, onSignedOut: () -> Unit, onBack: () -> Unit, onReport: () -> Unit, onLicences: () -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  // Off unless turned on; from that moment on, never the whole camera roll at once unless asked.
-  var backup by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.on(context)) }
-  var all by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.all(context)) }
-  var askAll by remember { mutableStateOf(false) }
-  // What is still to go, read from the phone's own media list every few seconds while shown.
-  val left by androidx.compose.runtime.produceState<Int?>(null, backup, all) {
-    while (backup) {
-      value = withContext(Dispatchers.IO) { runCatching { io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.left(context) }.getOrNull() }
-      kotlinx.coroutines.delay(5_000)
-    }
-    value = null
-  }
-  // The photos to read, and where each was taken: without ACCESS_MEDIA_LOCATION Android hands
-  // over photos with their location removed, and the backup in iCloud would be missing it.
-  val media = (if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
-    else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)) + android.Manifest.permission.ACCESS_MEDIA_LOCATION
-  val askMedia = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-    // Location is the person's choice: backup runs without it (photos then arrive without where).
-    if (granted.filterKeys { it != android.Manifest.permission.ACCESS_MEDIA_LOCATION }.values.all { it }) {
-      backup = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, true)
-      // Turned on: the photos already here are the person's to send or not, asked once (#312).
-      // Not asked again once Back Up All was chosen: "New Photos Only" would then change nothing.
-      askAll = !all
-    }
-  }
-  // Copies kept where other apps see them (#590): off unless turned on.
-  val keep = io.github.yashwanthkamireddi.skykeep.sync.KeepCopies
-  var keepPhotos by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.PHOTOS)) }
-  var keepDrive by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.DRIVE)) }
-  // How many photos are kept so far, and whether the phone is too full to go on, read every few seconds while shown.
-  val kept by androidx.compose.runtime.produceState<Pair<uniffi.quince_mobile.KCount?, Boolean>>(null to false, keepPhotos, keepDrive) {
-    while (keepPhotos || keepDrive) {
-      value = withContext(Dispatchers.IO) {
-        (if (keepPhotos) runCatching { engine.keepPhotosCount() }.getOrNull() else null) to keep.full(context)
-      }
-      kotlinx.coroutines.delay(5_000)
-    }
-    value = null to false
-  }
-  var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
-  var charging by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.whileCharging(context)) }
   var every by remember { mutableLongStateOf(syncEvery(context)) }
   val choices = listOf(
     3_600L to R.string.main_every_hour, 3 * 3_600L to R.string.main_every_3_hours, 6 * 3_600L to R.string.main_every_6_hours,
@@ -882,62 +911,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
     item(key = "account") {
       Group { Box(Modifier.fillMaxWidth().padding(16.dp)) { AccountRow(engine, account, size = 56) } }
     }
-    item(key = "photos") {
-      GroupLabel(stringResource(R.string.app_photos))
-      Group {
-        SwitchRow(
-          stringResource(R.string.main_back_up_photos),
-          stringResource(if (all) R.string.main_back_up_all_detail else R.string.main_back_up_new_detail),
-          backup,
-        ) { on ->
-          if (on) askMedia.launch(media) else { backup = false; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, false) }
-        }
-        if (backup) {
-          left?.takeIf { it > 0 }?.let { n ->
-            Text(
-              pluralStringResource(R.plurals.main_left_to_back_up, n, n),
-              style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-            )
-          }
-          if (!all) {
-            RowDivider()
-            ListRow(stringResource(R.string.main_back_up_existing), titleColor = MaterialTheme.colorScheme.primary, onClick = { askAll = true })
-          }
-          RowDivider()
-          SwitchRow(stringResource(R.string.main_mobile_data), stringResource(R.string.main_mobile_data_detail), cellular) { cellular = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setMobileData(context, it) }
-          RowDivider()
-          SwitchRow(stringResource(R.string.main_while_charging), stringResource(R.string.main_while_charging_detail), charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) }
-        }
-      }
-    }
-    item(key = "keep") {
-      GroupLabel(stringResource(R.string.keep_section))
-      Group {
-        SwitchRow(stringResource(R.string.keep_photos), stringResource(R.string.keep_photos_detail), keepPhotos) {
-          keepPhotos = it; keep.set(context, uniffi.quince_mobile.KKind.PHOTOS, it)
-        }
-        if (keepPhotos) kept.first?.takeIf { it.total > 0u }?.let { n ->
-          Text(
-            pluralStringResource(R.plurals.keep_photos_progress, n.total.toInt(), n.kept.toInt(), n.total.toInt()),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-          )
-        }
-        RowDivider()
-        SwitchRow(stringResource(R.string.icloud_drive), stringResource(R.string.keep_drive_detail), keepDrive) {
-          keepDrive = it; keep.set(context, uniffi.quince_mobile.KKind.DRIVE, it)
-        }
-        if (kept.second) {
-          Text(
-            stringResource(R.string.keep_full),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-          )
-        }
-      }
-      GroupFooter(stringResource(R.string.keep_footer))
-    }
+    item(key = "photo-settings") { PhotoSettings(engine, withDrive = true) }
     item(key = "sync") {
       GroupLabel(stringResource(R.string.main_section_sync))
       Group {
@@ -1017,19 +991,6 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
       trouble?.let { GroupFooter(it) }
     }
   }
-  if (askAll) {
-    AlertDialog(
-      onDismissRequest = { askAll = false },
-      title = { Text(stringResource(R.string.main_back_up_existing_title)) },
-      text = {
-        Text(stringResource(R.string.main_back_up_existing_body))
-      },
-      confirmButton = {
-        TextButton(onClick = { askAll = false; all = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.backUpAll(context) }) { Text(stringResource(R.string.main_back_up_all)) }
-      },
-      dismissButton = { TextButton(onClick = { askAll = false }) { Text(stringResource(R.string.main_new_photos_only)) } },
-    )
-  }
   if (leaving) {
     AlertDialog(
       onDismissRequest = { leaving = false },
@@ -1072,6 +1033,336 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         }
       },
     )
+  }
+}
+
+/**
+ * The settings that are about photos: backing up this phone's photos to iCloud, and keeping
+ * copies of iCloud's where other apps see them. Settings lists them with Drive's copies too
+ * (`withDrive`); the photo-only app shows them alone in its sheet.
+ */
+@Composable
+private fun PhotoSettings(engine: uniffi.quince_mobile.AccountInterface, withDrive: Boolean) {
+  val context = LocalContext.current
+  // Off unless turned on; from that moment on, never the whole camera roll at once unless asked.
+  var backup by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.on(context)) }
+  var all by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.all(context)) }
+  var askAll by remember { mutableStateOf(false) }
+  // Which folders go: every one unless the person chose some.
+  var chosenFolders by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.folders(context)) }
+  var pickFolders by remember { mutableStateOf(false) }
+  // The Library's alert when iCloud waits on an approval: on unless Don't Remind Me was chosen.
+  var approvalAlerts by remember { mutableStateOf(ApprovalAlert.on(context)) }
+  // What is still to go, read from the phone's own media list every few seconds while shown.
+  val left by androidx.compose.runtime.produceState<Int?>(null, backup, all) {
+    while (backup) {
+      value = withContext(Dispatchers.IO) { runCatching { io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.left(context) }.getOrNull() }
+      kotlinx.coroutines.delay(5_000)
+    }
+    value = null
+  }
+  // The photos to read, and where each was taken: without ACCESS_MEDIA_LOCATION Android hands
+  // over photos with their location removed, and the backup in iCloud would be missing it.
+  val media = (if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
+    else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)) + android.Manifest.permission.ACCESS_MEDIA_LOCATION
+  val askMedia = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+    // Location is the person's choice: backup runs without it (photos then arrive without where).
+    if (granted.filterKeys { it != android.Manifest.permission.ACCESS_MEDIA_LOCATION }.values.all { it }) {
+      backup = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, true)
+      // Turned on: the photos already here are the person's to send or not, asked once (#312).
+      // Not asked again once Back Up All was chosen: "New Photos Only" would then change nothing.
+      askAll = !all
+    }
+  }
+  // Copies kept where other apps see them (#590): off unless turned on.
+  val keep = io.github.yashwanthkamireddi.skykeep.sync.KeepCopies
+  var keepPhotos by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.PHOTOS)) }
+  var keepDrive by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.DRIVE)) }
+  // Where originals go: inside the app unless the person chose the gallery, which other apps
+  // read, only after its warning.
+  var place by remember { mutableStateOf(keep.place(context)) }
+  var askGallery by remember { mutableStateOf(false) }
+  fun keepPhotosOn() {
+    keepPhotos = true; keep.set(context, uniffi.quince_mobile.KKind.PHOTOS, true)
+  }
+  // How many photos are kept so far, and whether the phone is too full to go on, read every few
+  // seconds while shown (the count is there whether or not copies are being made: some may be).
+  val kept by androidx.compose.runtime.produceState<Pair<uniffi.quince_mobile.KCount?, Boolean>>(null to false, keepPhotos, keepDrive, withDrive) {
+    while (true) {
+      value = withContext(Dispatchers.IO) { runCatching { engine.keepPhotosCount() }.getOrNull() to keep.full(context) }
+      kotlinx.coroutines.delay(5_000)
+    }
+  }
+  val storageScope = rememberCoroutineScope()
+  var storageTick by remember { mutableIntStateOf(0) }
+  // What the originals and the cache take, and about how much is still to fetch: read off the main
+  // thread, again whenever the count moves.
+  val storage by androidx.compose.runtime.produceState<Triple<Long, Long, Long>?>(null, kept.first?.kept, storageTick) {
+    value = withContext(Dispatchers.IO) {
+      Triple(
+        runCatching { keep.photosBytes(context) }.getOrDefault(0L),
+        runCatching { keep.cacheBytes(context) }.getOrDefault(0L),
+        runCatching { keep.leftBytes(engine) }.getOrDefault(0L),
+      )
+    }
+  }
+  var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
+  var charging by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.whileCharging(context)) }
+
+  Column {
+    GroupLabel(stringResource(R.string.app_photos))
+    Group {
+      SwitchRow(
+        stringResource(R.string.main_back_up_photos),
+        stringResource(if (all) R.string.main_back_up_all_detail else R.string.main_back_up_new_detail),
+        backup,
+      ) { on ->
+        if (on) askMedia.launch(media) else { backup = false; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, false) }
+      }
+      if (backup) {
+        left?.takeIf { it > 0 }?.let { n ->
+          Text(
+            pluralStringResource(R.plurals.main_left_to_back_up, n, n),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+          )
+        }
+        RowDivider()
+        ListRow(
+          stringResource(R.string.backup_folders),
+          value = chosenFolders?.let { pluralStringResource(R.plurals.backup_folders_some, it.size, it.size) } ?: stringResource(R.string.backup_folders_all),
+          onClick = { pickFolders = true }, chevron = true,
+        )
+        if (!all) {
+          RowDivider()
+          ListRow(stringResource(R.string.main_back_up_existing), titleColor = MaterialTheme.colorScheme.primary, onClick = { askAll = true })
+        }
+        RowDivider()
+        SwitchRow(stringResource(R.string.main_mobile_data), stringResource(R.string.main_mobile_data_detail), cellular) { cellular = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setMobileData(context, it) }
+        RowDivider()
+        SwitchRow(stringResource(R.string.main_while_charging), stringResource(R.string.main_while_charging_detail), charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) }
+      }
+      RowDivider()
+      SwitchRow(stringResource(R.string.photos_approval_alerts), stringResource(R.string.photos_approval_alerts_detail), approvalAlerts) {
+        approvalAlerts = it; ApprovalAlert.set(context, it)
+      }
+    }
+    GroupLabel(stringResource(R.string.keep_section))
+    Group {
+      val gallery = place == io.github.yashwanthkamireddi.skykeep.sync.KeepCopies.Place.Gallery
+      // Store Originals: on or off, nothing asked; where they go is the switch below.
+      SwitchRow(stringResource(R.string.keep_photos), stringResource(R.string.keep_photos_detail), keepPhotos) {
+        keepPhotos = it; keep.set(context, uniffi.quince_mobile.KKind.PHOTOS, it)
+      }
+      kept.first?.takeIf { keepPhotos && it.total > 0u }?.let { n ->
+        Text(
+          pluralStringResource(R.plurals.keep_photos_progress, n.total.toInt(), n.kept.toInt(), n.total.toInt()),
+          style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+        )
+        androidx.compose.material3.LinearProgressIndicator(
+          progress = { (n.kept.toFloat() / n.total.toFloat()).coerceIn(0f, 1f) },
+          modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth(),
+          color = mark(Palette.App.Photos), trackColor = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current.fill,
+        )
+      }
+      if (keepPhotos && kept.second) {
+        Text(
+          stringResource(R.string.keep_full),
+          style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+          modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+        )
+      }
+      RowDivider()
+      // Original Storage Location: off is this app, on the phone gallery. Always here, so the place
+      // can be chosen before anything is fetched; the gallery only after its warning.
+      SwitchRow(
+        stringResource(R.string.keep_gallery),
+        stringResource(if (gallery) R.string.keep_gallery_detail_on else R.string.keep_gallery_detail_off),
+        gallery,
+      ) { on ->
+        if (on) askGallery = true
+        else { place = io.github.yashwanthkamireddi.skykeep.sync.KeepCopies.Place.App; keep.setPlace(context, place) }
+      }
+    }
+    GroupFooter(stringResource(R.string.keep_footer))
+    if (withDrive) {
+      GroupLabel(stringResource(R.string.icloud_drive))
+      Group {
+        SwitchRow(stringResource(R.string.keep_drive), stringResource(R.string.keep_drive_detail), keepDrive) {
+          keepDrive = it; keep.set(context, uniffi.quince_mobile.KKind.DRIVE, it)
+        }
+        if (!keepPhotos && kept.second) {
+          Text(
+            stringResource(R.string.keep_full),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+          )
+        }
+      }
+    }
+    // What it all takes on this phone, and the one-touch way to have every original here.
+    GroupLabel(stringResource(R.string.keep_storage_section))
+    Group {
+      val size = { n: Long -> android.text.format.Formatter.formatShortFileSize(context, n) }
+      ListRow(stringResource(R.string.keep_storage_originals), value = storage?.first?.let(size) ?: "…")
+      RowDivider()
+      ListRow(stringResource(R.string.keep_storage_cache), value = storage?.second?.let(size) ?: "…")
+      storage?.third?.takeIf { it > 0 }?.let { left ->
+        RowDivider()
+        ListRow(stringResource(R.string.keep_storage_left), value = "≈ ${size(left)}")
+      }
+      RowDivider()
+      ListRow(
+        stringResource(R.string.keep_download_all), titleColor = MaterialTheme.colorScheme.primary,
+        onClick = {
+          // Turning copies on makes them (every one missing); already on, a run is asked for now.
+          if (!keepPhotos) keepPhotosOn()
+          else storageScope.launch { withContext(Dispatchers.IO) { keep.now(context) } }
+          android.widget.Toast.makeText(context, R.string.keep_download_started, android.widget.Toast.LENGTH_SHORT).show()
+        },
+      )
+      RowDivider()
+      ListRow(
+        stringResource(R.string.keep_clear_cache), titleColor = MaterialTheme.colorScheme.primary,
+        onClick = { storageScope.launch { withContext(Dispatchers.IO) { keep.clearCache(context) }; storageTick++ } },
+      )
+    }
+  }
+  if (pickFolders) {
+    // The phone's folders with photos, the fullest first; Every Folder takes new ones too.
+    val found by androidx.compose.runtime.produceState<List<io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.Folder>?>(null) {
+      value = withContext(Dispatchers.IO) { runCatching { io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.phoneFolders(context) }.getOrDefault(emptyList()) }
+    }
+    var every by remember { mutableStateOf(chosenFolders == null) }
+    var picked by remember { mutableStateOf(chosenFolders ?: emptySet()) }
+    AlertDialog(
+      onDismissRequest = { pickFolders = false },
+      title = { Text(stringResource(R.string.backup_folders)) },
+      text = {
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+          CheckRow(stringResource(R.string.backup_folders_every), stringResource(R.string.backup_folders_every_detail), every) { on ->
+            every = on
+            // Leaving Every Folder starts from what it was: every folder ticked, to untick from.
+            if (!on && picked.isEmpty()) picked = found?.map { it.path }?.toSet() ?: emptySet()
+          }
+          val list = found
+          when {
+            list == null -> androidx.compose.material3.CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), strokeWidth = 2.dp)
+            list.isEmpty() -> Text(
+              stringResource(R.string.backup_folders_none), style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp),
+            )
+            else -> list.forEach { f ->
+              CheckRow(f.path.trimEnd('/').substringAfterLast('/'), "${f.path.trimEnd('/')} · ${f.count}", every || f.path in picked, enabled = !every) { on ->
+                picked = if (on) picked + f.path else picked - f.path
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          pickFolders = false
+          val chosen = if (every) null else picked
+          chosenFolders = chosen
+          io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setFolders(context, chosen)
+        }) { Text(stringResource(R.string.action_done)) }
+      },
+      dismissButton = { TextButton(onClick = { pickFolders = false }) { Text(stringResource(R.string.action_cancel)) } },
+    )
+  }
+  if (askGallery) {
+    // Leaving the app's own storage: other apps see them, and uninstalling doesn't take them.
+    AlertDialog(
+      onDismissRequest = { askGallery = false },
+      title = { Text(stringResource(R.string.keep_gallery_title)) },
+      text = { Text(stringResource(R.string.keep_gallery_body)) },
+      confirmButton = {
+        TextButton(onClick = {
+          askGallery = false
+          place = io.github.yashwanthkamireddi.skykeep.sync.KeepCopies.Place.Gallery; keep.setPlace(context, place)
+        }) { Text(stringResource(R.string.keep_gallery_confirm)) }
+      },
+      dismissButton = { TextButton(onClick = { askGallery = false }) { Text(stringResource(R.string.action_cancel)) } },
+    )
+  }
+  if (askAll) {
+    AlertDialog(
+      onDismissRequest = { askAll = false },
+      title = { Text(stringResource(R.string.main_back_up_existing_title)) },
+      text = {
+        Text(stringResource(R.string.main_back_up_existing_body))
+      },
+      confirmButton = {
+        TextButton(onClick = { askAll = false; all = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.backUpAll(context) }) { Text(stringResource(R.string.main_back_up_all)) }
+      },
+      dismissButton = { TextButton(onClick = { askAll = false }) { Text(stringResource(R.string.main_new_photos_only)) } },
+    )
+  }
+}
+
+/**
+ * The photo-only app's settings: a sheet that opens at once to the full height, over the
+ * Collections page, holding only what is about photos. Closing it leaves the person exactly
+ * where they were.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PhotoSettingsSheet(engine: uniffi.quince_mobile.AccountInterface, onDismiss: () -> Unit) {
+  // Not the page's black, as iOS's sheets aren't: in dark the sheet is one step up and the cards
+  // on it another, so the sheet reads as a layer over the page. In light the page's own grey
+  // already sits under white cards, which is the same layering.
+  val colours = MaterialTheme.colorScheme
+  val dark = colours.background.luminance() < 0.5f
+  androidx.compose.material3.ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = if (dark) colours.surfaceContainer else colours.background,
+    shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+  ) {
+    MaterialTheme(
+      colorScheme = if (dark) colours.copy(surfaceContainer = colours.surfaceContainerHighest) else colours,
+      typography = MaterialTheme.typography, shapes = MaterialTheme.shapes,
+    ) {
+      Column(Modifier.fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 32.dp)) {
+        PhotoSettings(engine, withDrive = false)
+      }
+    }
+  }
+}
+
+/** An app's mark, its name, and Android's switch, as Home's rows have them; the whole row toggles. */
+@Composable
+private fun IconSwitchRow(icon: Int, title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = { v ->
+      haptics.performHapticFeedback(if (v) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+      onChange(v)
+    }).heightIn(min = Space.row).padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(40.dp))
+    Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    androidx.compose.material3.Switch(on, onCheckedChange = null)
+  }
+}
+
+/** One choice among several that may all be taken: its name, a quiet line under it, and a tick box; the whole row toggles. */
+@Composable
+private fun CheckRow(title: String, detail: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    androidx.compose.material3.Checkbox(on, onCheckedChange = null, enabled = enabled)
+    Spacer(Modifier.width(12.dp))
+    Column(Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+      Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
   }
 }
 

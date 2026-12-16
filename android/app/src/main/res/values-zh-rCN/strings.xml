@@ -107,6 +107,8 @@
     <string name="main_drive_used">已使用 %1$s，共 %2$s</string>
     <string name="main_drive_files_open">文件在需要时打开</string>
     <string name="main_drive_files_app">也可在“文件”App 中查看</string>
+    <string name="main_icons_section">桌面图标</string>
+    <string name="main_icons_footer">打开后，这个应用会在手机桌面上有自己的图标，并在最近任务里单独显示。关闭后从 DroiCloud 里打开。桌面可能需要几秒钟才会显示变化。</string>
     <string name="main_your_data">您的数据</string>
     <string name="main_adp_waiting">请在您的 iPhone、iPad 或 Mac 上允许 DroiCloud。允许后，%1$s将立即同步。</string>
     <string name="main_adp_web_off">“高级数据保护”已打开，且“在网页端访问 iCloud 数据”已关闭。请在 iPhone 的 iCloud 设置中将其打开，以便在此同步。</string>
@@ -153,18 +155,32 @@
     <string name="main_calendar_footer">在这里设置这部手机上显示哪些日历。颜色来自 iCloud。</string>
     <string name="main_open_calendar">打开日历</string>
     <string name="main_back_up_photos">备份照片</string>
+    <string name="backup_folders">备份的文件夹</string>
+    <string name="backup_folders_all">全部</string>
+    <plurals name="backup_folders_some">
+        <item quantity="other">%1$d 个文件夹</item>
+    </plurals>
+    <string name="backup_folders_every">全部文件夹</string>
+    <string name="backup_folders_every_detail">包括以后新出现的文件夹。</string>
+    <string name="backup_folders_none">这部手机上还没有照片或视频。</string>
     <string name="main_back_up_all_detail">这部手机上的每张照片和每个视频都会存入 iCloud 照片，新拍的也会随拍随存。</string>
     <string name="main_back_up_new_detail">从现在起用这部手机拍摄的照片和视频会存入 iCloud 照片。</string>
     <plurals name="main_left_to_back_up">
     <item quantity="other">还有约 %1$d 张照片和视频待备份。</item>
     </plurals>
     <string name="main_back_up_existing">备份这部手机上已有的照片</string>
-    <string name="keep_section">此手机上的副本</string>
-    <string name="keep_photos">照片和视频</string>
-    <string name="keep_photos_detail">每个原始文件都保存在 Pictures/DroiCloud 中，图库和其他应用都能找到。</string>
+    <string name="keep_section">原片</string>
+    <string name="keep_photos">存储原片</string>
+    <string name="keep_photos_detail">从 iCloud 下载每张照片和视频的原片，没有网络时也能查看和分享。仅在无线局域网下进行。</string>
     <string name="keep_drive_detail">每个文件都按其文件夹保存在 Download/DroiCloud 中，并在 iCloud 中更改时更新。</string>
-    <string name="keep_footer">副本通过无线局域网创建，并占用此手机的存储空间。在 iCloud 中删除的项目会在此保留副本；你删除的副本只有在关闭后重新打开此选项时才会恢复。</string>
+    <string name="keep_footer">隐藏的照片始终只保存在本应用内。在 iCloud 中删除的项目会在此保留原片；你删除的原片只有在关闭后重新打开“存储原片”时才会恢复。</string>
     <string name="keep_full">已暂停：此手机存储空间快满了。</string>
+    <string name="keep_gallery_detail_off">原片只保存在本应用内，其他应用看不到，换机时随本应用迁移。</string>
+    <string name="keep_gallery_detail_on">原片保存在手机相册（Pictures/DroiCloud），相册和其他有照片权限的应用都能看到，相册的云备份也可能上传它们。卸载本应用不会删除。</string>
+    <string name="keep_gallery">在手机相册中显示</string>
+    <string name="keep_gallery_title">在手机相册中显示？</string>
+    <string name="keep_gallery_body">原片会移到 Pictures/DroiCloud。相册和其他有照片权限的应用都能看到它们，相册的云备份也可能再上传一份。卸载本应用不会删除这些照片。\n\n隐藏的照片仍只保存在本应用内。已保存的原片会在后台移过去，不会重新下载。</string>
+    <string name="keep_gallery_confirm">在相册中显示</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">已复制 %1$d/%2$d 张照片</item>
     </plurals>
@@ -389,6 +405,20 @@
     <string name="photos_hide">隐藏</string>
     <string name="photos_locked">已锁定</string>
     <string name="photos_albums">相簿</string>
+    <string name="photos_types">类型</string>
+    <string name="photos_sync_syncing">同步中</string>
+    <string name="photos_sync_syncing_detail">照片正在与 iCloud 同步。</string>
+    <string name="photos_sync_sign_in">需要授权</string>
+    <string name="photos_sync_sign_in_detail">DroiCloud 与 iCloud 的连接已失效。重新授权后才能继续同步照片。</string>
+    <string name="photos_sync_do_sign_in">授权</string>
+    <string name="photos_sync_approve">需要批准</string>
+    <string name="photos_sync_approve_detail">此 iCloud 账户已开启“高级数据保护”。请在你的 iPhone 上批准，才能继续同步照片。</string>
+    <string name="photos_sync_do_approve">现在批准</string>
+    <string name="photos_sync_dont_remind">不再提醒</string>
+    <string name="photos_approval_alerts">授权提醒</string>
+    <string name="photos_approval_alerts_detail">照片需要在 iPhone、iPad 或 Mac 上批准访问时弹窗提醒。关闭后只在图库标题下方显示。</string>
+    <string name="photos_sync_failed">同步失败</string>
+    <string name="photos_sync_failed_detail">刚才与 iCloud 同步照片时出错。要重试吗？</string>
     <string name="photos_shared_albums">共享相簿</string>
     <string name="photos_play">播放</string>
     <string name="photos_live">实况</string>
@@ -631,13 +661,12 @@
     <string name="sync_event_repeat_refused">%1$s 将其重复方式改为 iCloud 支持的方式后即会发送。</string>
     <string name="sync_event_not_icloud">此日程所在的日历不是 iCloud 日历。</string>
     <string name="signout_calendar_copy">%1$s（副本）</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with DroiCloud first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">DroiCloud备忘录</string>
-    <string name="launcher_reminders">DroiCloud提醒事项</string>
-    <string name="launcher_photos">DroiCloud照片</string>
-    <string name="launcher_icloud_photos">iCloud 照片</string>
-    <string name="launcher_drive">DroiCloud云盘</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): the app's own name, without a prefix. -->
+    <string name="launcher_notes">备忘录</string>
+    <string name="launcher_reminders">提醒事项</string>
+    <string name="launcher_photos">照片</string>
+    <string name="launcher_icloud_photos">照片</string>
+    <string name="launcher_drive">云盘</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">报告问题</string>
@@ -680,4 +709,18 @@
     <string name="photos_info_cam_ultra">超广角摄像头</string>
     <string name="photos_info_cam_tele">长焦摄像头</string>
     <string name="photos_info_cam_front">前置摄像头</string>
+    <string name="keep_storage_section">占用空间</string>
+    <string name="keep_storage_originals">此手机上的原片</string>
+    <string name="keep_storage_cache">缩略图和预览</string>
+    <string name="keep_storage_left">尚待下载</string>
+    <string name="keep_download_all">立即下载全部原片</string>
+    <string name="keep_download_started">连上 Wi‑Fi 后开始下载原片…</string>
+    <string name="keep_clear_cache">清除缩略图和预览缓存</string>
+    <string name="photos_aspect_grid">原始比例</string>
+    <string name="photos_view_options">显示选项</string>
+    <string name="photos_grid_square">正方形</string>
+    <string name="photos_grid_fill">铺满</string>
+    <string name="photos_all_items">所有项目</string>
+    <string name="photos_photos">照片</string>
+    <string name="keep_drive">保留文件副本</string>
 </resources>
