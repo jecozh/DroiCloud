@@ -68,8 +68,10 @@ internal fun Collections(
   // In the standalone Photos app the two-tab bar is the way back; the system back is handled by
   // PhotosPage, and this page has no separate back arrow.
   BackHandler(enabled = !standalone, onBack = onBack)
-  val pairs = albums.chunked(3)
-  val sharedPairs = shared.chunked(3)
+  // Covers at least 150dp across: three a row on a phone, more on a wider screen.
+  val across = (((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 2 * Space.page.value + 10) / 160f).toInt()).coerceAtLeast(3)
+  val pairs = albums.chunked(across)
+  val sharedPairs = shared.chunked(across)
   TitledList(
     stringResource(R.string.photos_collections),
     onBack = if (standalone) null else onBack,
@@ -105,7 +107,7 @@ internal fun Collections(
       items(pairs.size) { r ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = Space.page).padding(bottom = 14.dp)) {
           for (a in pairs[r]) AlbumTile(engine, a, Modifier.weight(1f)) { onOpen("album:${a.id}") }
-          repeat(3 - pairs[r].size) { Spacer(Modifier.weight(1f)) }
+          repeat(across - pairs[r].size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }
@@ -114,7 +116,7 @@ internal fun Collections(
       items(sharedPairs.size) { r ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = Space.page).padding(bottom = 14.dp)) {
           for (a in sharedPairs[r]) SharedAlbumTile(engine, a, Modifier.weight(1f)) { onOpen("$SHARED${a.zone}") }
-          repeat(3 - sharedPairs[r].size) { Spacer(Modifier.weight(1f)) }
+          repeat(across - sharedPairs[r].size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }

@@ -85,6 +85,7 @@ internal fun Grid(
   inset: Boolean = false,
   onColumns: (Int) -> Unit, onTap: (Int, Rect) -> Unit, onHold: (Int) -> Unit, modifier: Modifier,
 ) {
+  val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
   val months = remember(rows) { rows.withIndex().filter { it.value is Cell.Month }.map { it.index to (it.value as Cell.Month).label } }
   val scope = rememberCoroutineScope()
   var scrubbing by remember { mutableStateOf<String?>(null) }
@@ -110,9 +111,11 @@ internal fun Grid(
               event.changes.forEach { it.consume() }
             }
           }
+          // On a wide screen the range grows with it (a phone's 3 to 8 a row).
+          val wide = widthScale(widthDp)
           val next = when {
-            zoom > 1.25f -> (columns - if (columns > 5) 2 else 1).coerceAtLeast(3)
-            zoom < 0.8f -> (columns + if (columns >= 5) 2 else 1).coerceAtMost(8)
+            zoom > 1.25f -> (columns - if (columns > 5 * wide) 2 else 1).coerceAtLeast((3 * wide).roundToInt())
+            zoom < 0.8f -> (columns + if (columns >= 5 * wide) 2 else 1).coerceAtMost((8 * wide).roundToInt())
             else -> columns
           }
           if (next != columns) onColumns(next)

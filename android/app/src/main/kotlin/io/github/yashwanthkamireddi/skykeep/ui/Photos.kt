@@ -340,7 +340,7 @@ internal fun PhotosPage(
   // stays under the person's finger.
   var firstZoom by remember { mutableStateOf(true) }
   LaunchedEffect(zoom) {
-    browser.columns = zoom.columns
+    browser.columns = gridColumns(zoom.columns, screenWidthDp)
     val n = rows?.size
     if (browser.open == null && !firstZoom && n != null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
     firstZoom = false

@@ -43,6 +43,7 @@ internal class PhotoBrowser(
   private val scope: CoroutineScope,
   startKey: String,
   start: Start? = null,
+  columns: Int = Zoom.All.columns,
 ) {
   /** What survives the process being recreated: the view, the open photo and the grid's look. */
   data class Start(val open: Int?, val columns: Int, val newestBottom: Boolean, val gridStyle: GridStyle)
@@ -65,7 +66,7 @@ internal class PhotoBrowser(
    */
   val thumbBounds = mutableStateMapOf<String, Rect>()
 
-  var columns by mutableIntStateOf(start?.columns ?: Zoom.All.columns)
+  var columns by mutableIntStateOf(start?.columns ?: columns)
   // Where the newest photos sit: at the foot (the default), as the iPhone has it, or at the top.
   var newestBottom by mutableStateOf(start?.newestBottom ?: prefs.getBoolean("newest_bottom", true))
   // Square, the iPhone's Aspect Ratio Grid, or Fill. "aspect_grid" was Fill before it had a name.
@@ -162,8 +163,9 @@ private fun browserSaver(make: (PhotoBrowser.Start, String) -> PhotoBrowser) =
 internal fun rememberPhotoBrowser(engine: AccountInterface, startKey: String): PhotoBrowser {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
   val browser = rememberSaveable(saver = browserSaver { start, key -> PhotoBrowser(engine, context, scope, key, start) }) {
-    PhotoBrowser(engine, context, scope, startKey)
+    PhotoBrowser(engine, context, scope, startKey, columns = gridColumns(Zoom.All.columns, width))
   }
   DisposableEffect(Unit) {
     val stop = Outcome.watch(context) { browser.generation++ }

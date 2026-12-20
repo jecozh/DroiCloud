@@ -16,6 +16,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import uniffi.quince_mobile.PIndex
+import kotlin.math.roundToInt
 
 // How photos are laid out in rows: groups by date, strips that keep each photo's shape, and the date spans that name them.
 /** A shared album's key: other people's photos too, looked at and shared from here, never changed. */
@@ -193,3 +194,12 @@ internal fun dateSpan(newest: Long?, oldest: Long?, range: String): String? {
   }
   return "$start - $end"
 }
+
+/**
+ * How much wider than a phone the screen is (1 on a phone's 412dp and narrower): the number of
+ * photos a row, and the range pinching moves it in, grow with it so a photo stays about as big.
+ */
+internal fun widthScale(widthDp: Float): Float = maxOf(1f, widthDp / 412f)
+
+/** [base] photos a row on a phone, as many more as the width allows. */
+internal fun gridColumns(base: Int, widthDp: Float): Int = (base * widthScale(widthDp)).roundToInt()
