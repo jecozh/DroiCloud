@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.toSize
@@ -87,6 +88,14 @@ import io.github.yashwanthkamireddi.skykeep.ui.theme.reducedMotion
  * the bar, inset groups on a grouped background, a floating tab bar), drawn with Android's own
  * insets, back and touch sizes.
  */
+
+/**
+ * Makes this layer the one a touch lands on, so a page laid over another never lets a touch
+ * through to what is beneath it. It reads nothing and consumes nothing: a list or a grid inside
+ * still gets every touch whole (a layer that consumed each event as it came cut a drag short,
+ * now and then, on the page's own list).
+ */
+fun Modifier.blockTouchesBelow(): Modifier = this.pointerInput(Unit) {}
 
 /** The spacing scale: page margins, the gap between groups, a row's least height. */
 object Space {

@@ -1135,7 +1135,7 @@ internal fun PhotosPage(
    ) {
      Box(
        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+         .blockTouchesBelow(),
      ) {
        Collections(
          engine, albums, shared, library, onBack = { onCollectionsChange(false) }, onOpen = ::openPlace,
@@ -1168,7 +1168,7 @@ internal fun PhotosPage(
    ) {
      Box(
        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+         .blockTouchesBelow(),
      ) {
        PhotosPage(
          engine, standalone = true, startKey = lastPlace, onClose = { placeKey = null },
