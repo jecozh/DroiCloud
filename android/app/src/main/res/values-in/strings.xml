@@ -399,6 +399,7 @@
     <string name="photos_albums">Album</string>
     <string name="photos_types">Jenis</string>
     <string name="photos_sync_syncing">Menyinkronkan</string>
+    <string name="photos_syncing_library">Menyinkronkan foto…</string>
     <string name="photos_sync_syncing_detail">Foto sedang disinkronkan dengan iCloud.</string>
     <string name="photos_sync_sign_in">Perlu otorisasi</string>
     <string name="photos_sync_sign_in_detail">Koneksi DroiCloud ke iCloud telah kedaluwarsa. Otorisasi ulang untuk terus menyinkronkan foto.</string>

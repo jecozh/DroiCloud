@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -163,6 +164,8 @@ internal fun PhotosPage(
   popToRoot: Int = 0,
   accountButton: (@Composable () -> Unit)? = null,
   syncNote: PhotoSyncNote? = null,
+  // Photos has never been read from iCloud on this phone: an empty library is then one still on its way.
+  neverSynced: Boolean = false,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -422,15 +425,32 @@ internal fun PhotosPage(
       idx == null -> Column(Modifier.padding(horizontal = margin)) { header(); Loading() }
       idx.ids.isEmpty() -> Column(Modifier.padding(horizontal = margin)) {
         header()
-        EmptyState(
-          if (search) R.drawable.ic_search else R.drawable.ic_photos,
-          stringResource(when {
-            search && query.isBlank() -> R.string.photos_search_hint
-            search -> R.string.photos_search_none
-            else -> R.string.photos_empty
-          }),
-          tint = mark(Palette.App.Photos),
-        )
+        // An empty Library is one still on its way while it syncs (or never has); when sync is
+        // stuck (approval, sign-in, failure) it says why, with the button; only a finished sync
+        // that found nothing says "No photos".
+        val ofLibrary = !search && key == "library"
+        when {
+          ofLibrary && (syncNote?.syncing == true || (syncNote == null && neverSynced)) -> Column(
+            Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+          ) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.photos_syncing_library), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          ofLibrary && syncNote != null -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            EmptyState(R.drawable.ic_photos, syncNote.message, tint = mark(Palette.App.Photos))
+            androidx.compose.material3.TextButton(onClick = { noteOpen = true }) { Text(syncNote.action ?: stringResource(R.string.action_ok)) }
+          }
+          else -> EmptyState(
+            if (search) R.drawable.ic_search else R.drawable.ic_photos,
+            stringResource(when {
+              search && query.isBlank() -> R.string.photos_search_hint
+              search -> R.string.photos_search_none
+              else -> R.string.photos_empty
+            }),
+            tint = mark(Palette.App.Photos),
+          )
+        }
       }
       else -> Grid(
         engine, idx, rows ?: emptyList(), columns, browser.selected, grid, header, browser.thumbBounds,
@@ -454,7 +474,9 @@ internal fun PhotosPage(
       val total = idx?.ids?.size ?: 0
       // With something to say about syncing the count stays in the line, whatever is on screen,
       // so "1,614 items • Syncing" reads the same as the photos scroll.
-      val title = if ((atNewest || syncNote != null) && total > 0) pluralStringResource(R.plurals.photos_items, total, total)
+      // Nothing yet: the line is the sync word alone (no count, no repeated "Library"), or the title.
+      val title = if (idx != null && total == 0) (if (syncNote != null) "" else stringResource(R.string.photos_library))
+        else if ((atNewest || syncNote != null) && total > 0) pluralStringResource(R.plurals.photos_items, total, total)
         else visibleSpan
         ?: idx?.let { dateSpan(it, spanRange) }
         ?: stringResource(R.string.photos_library)

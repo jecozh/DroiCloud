@@ -419,6 +419,7 @@
     <string name="photos_albums">Álbumes</string>
     <string name="photos_types">Tipos</string>
     <string name="photos_sync_syncing">Sincronizando</string>
+    <string name="photos_syncing_library">Sincronizando fotos…</string>
     <string name="photos_sync_syncing_detail">Las fotos se están sincronizando con iCloud.</string>
     <string name="photos_sync_sign_in">Autorización necesaria</string>
     <string name="photos_sync_sign_in_detail">La conexión de DroiCloud con iCloud ha caducado. Vuelve a autorizar para seguir sincronizando las fotos.</string>

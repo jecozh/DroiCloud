@@ -263,6 +263,7 @@ fun MainScreens(
               jumpToNewest = photoJump,
               popToRoot = photoRoot,
               syncNote = syncNote,
+              neverSynced = photosLast == null,
             )
             Tab.Drive -> DrivePage(engine)
             Tab.Reminders -> RemindersPage(
@@ -381,7 +382,7 @@ private fun PhotoTabBar(
         Box(
           Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).glass(androidx.compose.foundation.shape.CircleShape, extras)
             .clickable(onClick = onExpand)
-            .semantics { contentDescription = context.getString(R.string.app_photos) },
+            .semantics { contentDescription = context.getString(R.string.photos_library) },
           contentAlignment = Alignment.Center,
         ) {
           // The tabs folded up: the Photos tab's mark; a tap unfolds "Photos | Albums".
@@ -412,7 +413,7 @@ private fun PhotoTabBar(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-              stringResource(if (collections) R.string.photos_albums else R.string.app_photos),
+              stringResource(if (collections) R.string.photos_collections else R.string.photos_library),
               style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
               fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
               maxLines = 1, overflow = TextOverflow.Ellipsis, color = ink,

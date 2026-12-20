@@ -219,6 +219,13 @@ abstract class ScreenShots(private val scheme: String) {
     tapLabel(text(R.string.photos_photo)); shot("18-photos-viewer")
   }
 
+  @Test fun photosEmptySyncing() { show { PhotosPage(DemoEngine(empty = true), neverSynced = true) }; shot("19b-photos-empty-syncing") }
+
+  @Test fun photosEmptyStuck() {
+    show { PhotosPage(DemoEngine(empty = true), syncNote = io.github.yashwanthkamireddi.skykeep.ui.PhotoSyncNote("Sign in", false, "Sign in again to keep syncing photos.", "Sign in") {}) }
+    shot("19c-photos-empty-stuck")
+  }
+
   @Test fun photosEmpty() { show { PhotosPage(DemoEngine(empty = true)) }; shot("19-photos-empty") }
 
   @Test fun report() {
