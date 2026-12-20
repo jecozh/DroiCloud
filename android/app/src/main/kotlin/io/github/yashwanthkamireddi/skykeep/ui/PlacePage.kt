@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,7 +62,19 @@ internal fun PlacePage(
   // The owner hides its tab bar while photos are picked.
   LaunchedEffect(selectingNow) { onSelectionChange(selectingNow) }
   DisposableEffect(Unit) { onDispose { onSelectionChange(false) } }
-  BackHandler { if (selectingNow) browser.clearSelection() else onClose() }
+  // Back, as the system draws it: the page slides and shrinks under the swipe, and leaves when it is
+  // let go; a swipe taken back springs it up again. Selection ends first, by the plain handler.
+  var backP by remember { mutableFloatStateOf(0f) }
+  androidx.activity.compose.PredictiveBackHandler(enabled = !selectingNow) { events ->
+    try {
+      events.collect { backP = it.progress }
+      onClose()
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+      androidx.compose.animation.core.animate(backP, 0f) { v, _ -> backP = v }
+      throw e
+    }
+  }
+  BackHandler(enabled = selectingNow) { browser.clearSelection() }
 
   val grid = rememberLazyGridState()
   val collapse = rememberCollapse(grid)
@@ -80,7 +93,7 @@ internal fun PlacePage(
     }
   }
 
-  Box(Modifier.fillMaxSize()) {
+  Box(Modifier.fillMaxSize().graphicsLayer { val s = 1f - 0.08f * backP; scaleX = s; scaleY = s; translationX = backP * size.width * 0.12f }) {
     Box(Modifier.fillMaxSize()) {
       val header: @Composable () -> Unit = {
         Column {

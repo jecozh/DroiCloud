@@ -114,7 +114,18 @@ internal fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly:
   val scope = rememberCoroutineScope()
   val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
   val photoDrag = LocalPhotoDrag.current
-  BackHandler(onBack = onClose)
+  // Back, as the system draws it: the photo shrinks a little under the swipe, and goes back to its
+  // thumbnail when it is let go; a swipe taken back springs it up again.
+  var backP by remember { mutableFloatStateOf(0f) }
+  androidx.activity.compose.PredictiveBackHandler { events ->
+    try {
+      events.collect { backP = it.progress }
+      onClose()
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+      androidx.compose.animation.core.animate(backP, 0f) { v, _ -> backP = v }
+      throw e
+    }
+  }
   FullScreen()
   val pager = rememberPagerState(initialPage = start) { idx.ids.size }
   var bars by remember { mutableStateOf(true) }
@@ -158,7 +169,7 @@ internal fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly:
   LaunchedEffect(pager.currentPage) { onPage(pager.currentPage) }
   var viewW by remember { mutableIntStateOf(0) }
   var viewH by remember { mutableIntStateOf(0) }
-  Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { viewW = it.width; viewH = it.height }) {
+  Box(Modifier.fillMaxSize().graphicsLayer { val s = 1f - 0.12f * backP; scaleX = s; scaleY = s }.background(Color.Black).onSizeChanged { viewW = it.width; viewH = it.height }) {
     // Where the current photo's fitted picture ends, and how far it must rise so its foot sits at
     // 40% of the screen with Info open (a tall photo rises further, its top leaving the screen).
     val curId = idx.ids[pager.currentPage]
