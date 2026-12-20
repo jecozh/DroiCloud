@@ -21,6 +21,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -166,6 +168,8 @@ internal fun PhotosPage(
   syncNote: PhotoSyncNote? = null,
   // Photos has never been read from iCloud on this phone: an empty library is then one still on its way.
   neverSynced: Boolean = false,
+  // A wide screen: the sidebar stands where the bottom bar was, and a place opens in the page's own area.
+  sidebar: Boolean = false,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -378,7 +382,16 @@ internal fun PhotosPage(
   // The grid's bottom inset (LocalBottomBar) stays constant while a photo is open: the viewer no
   // longer collapses it to 0 (see Main.kt), so the grid never reflows on open or close.
   // Outer box holds the grid and, over it, the photo viewer that grows from the tapped thumbnail.
-  Box(Modifier.fillMaxSize()) {
+  Row(Modifier.fillMaxSize()) {
+  if (sidebar) PhotoSidebar(
+    selected = placeKey ?: if (collections) "collections" else "library",
+    albums = albums, shared = shared, zoom = zoom, onZoom = onZoomChange,
+    onSearch = { onCollectionsChange(false); placeKey = null; onSearchChange(true) },
+    onLibrary = { placeKey = null; onSearchChange(false); onCollectionsChange(false) },
+    onCollections = { placeKey = null; onSearchChange(false); onCollectionsChange(true) },
+    onPlace = { onSearchChange(false); openPlace(it) },
+  )
+  Box(Modifier.weight(1f).fillMaxHeight()) {
    Box(Modifier.fillMaxSize()) {
     // Photos inside the page's margins unless this is the immersive Library.
     val inset = !heroLibrary && !search
@@ -555,7 +568,7 @@ internal fun PhotosPage(
    // to whichever photo is on screen at close -- scrolling the grid to it first if it is off-screen.
    BrowserViewer(browser, grid, rows)
    // Collections over the Library, opaque so nothing of the grid is touched through it.
-   AnimatedVisibility(
+   androidx.compose.animation.AnimatedVisibility(
      collections,
      enter = fadeIn(androidx.compose.animation.core.tween(220)),
      exit = fadeOut(androidx.compose.animation.core.tween(180)),
@@ -591,7 +604,7 @@ internal fun PhotosPage(
    // It keeps the last place while it slides out.
    var lastPlace by remember { mutableStateOf("library") }
    placeKey?.let { lastPlace = it }
-   AnimatedVisibility(
+   androidx.compose.animation.AnimatedVisibility(
      placeKey != null,
      enter = slideInHorizontally(androidx.compose.animation.core.tween(260)) { it } + fadeIn(androidx.compose.animation.core.tween(200)),
      exit = slideOutHorizontally(androidx.compose.animation.core.tween(220)) { it } + fadeOut(androidx.compose.animation.core.tween(180)),
@@ -600,12 +613,15 @@ internal fun PhotosPage(
        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
          .blockTouchesBelow(),
      ) {
-       PlacePage(
+       // Each place its own page: picking another in the sidebar starts it afresh.
+       androidx.compose.runtime.key(lastPlace) { PlacePage(
          engine, lastPlace, albums, shared, backLabel = R.string.photos_collections.takeIf { collections } ?: R.string.photos_library,
          onClose = { placeKey = null },
          onSelectionChange = onSelectionChange,
-       )
+         showBack = !sidebar,
+       ) }
      }
    }
+  }
   }
 }

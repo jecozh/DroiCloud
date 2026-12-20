@@ -50,6 +50,8 @@ internal fun PlacePage(
   @StringRes backLabel: Int,
   onClose: () -> Unit,
   onSelectionChange: (Boolean) -> Unit,
+  // False in the sidebar's page, where the sidebar is the way back.
+  showBack: Boolean = true,
 ) {
   val browser = rememberPhotoBrowser(engine, startKey)
   val key = browser.key
@@ -140,7 +142,7 @@ internal fun PlacePage(
         )
       } else {
         TopBar(
-          place.title(), collapse, onBack = onClose, backLabel = stringResource(backLabel),
+          place.title(), collapse, onBack = if (showBack) onClose else null, backLabel = stringResource(backLabel),
           // The page's own large title is enough: only the back button floats over the photos.
           bare = true,
         ) {

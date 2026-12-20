@@ -229,7 +229,9 @@ fun MainScreens(
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
       // What the floating bar covers at the foot: lists scroll their last rows clear of it.
       val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-      val tabsHidden = photoOnly && photoSelecting
+      // A wide screen has the sidebar in place of the bottom bar.
+      val sidebar = photoOnly && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= SIDEBAR_FROM_DP
+      val tabsHidden = photoOnly && (photoSelecting || sidebar)
       // The bottom inset the lists reserve. It does NOT drop to 0 when a photo is open full-screen:
       // the grid sits behind the viewer's black scrim, so its reserved space is invisible anyway,
       // and keeping the inset constant means the grid never reflows as the viewer opens or closes.
@@ -264,6 +266,7 @@ fun MainScreens(
               popToRoot = photoRoot,
               syncNote = syncNote,
               neverSynced = photosLast == null,
+              sidebar = photoOnly && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= SIDEBAR_FROM_DP,
             )
             Tab.Drive -> DrivePage(engine)
             Tab.Reminders -> RemindersPage(
