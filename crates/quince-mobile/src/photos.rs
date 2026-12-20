@@ -154,6 +154,10 @@ pub struct PAlbum {
     pub name: String,
     pub folder: bool,
     pub parent: Option<String>,
+    /// How many photos it shows (deleted and hidden ones not counted).
+    pub count: u32,
+    /// Its first photo, for the album's picture.
+    pub cover: Option<String>,
 }
 
 /// Which picture of a photo: the grid's, the viewer's, the whole one for zooming, its film, or
@@ -409,14 +413,16 @@ impl Account {
     pub fn photo_albums(&self) -> Result<Vec<PAlbum>, EngineError> {
         let (lock, _) = self.library()?;
         Ok(runtime()
-            .block_on(async { lock.lock().await.albums() })
+            .block_on(async { lock.lock().await.albums_counted() })
             .map_err(failed)?
             .into_iter()
-            .map(|a| PAlbum {
+            .map(|(a, count, cover)| PAlbum {
                 id: a.id,
                 name: a.name,
                 folder: a.folder,
                 parent: a.parent,
+                count: u32::try_from(count).unwrap_or(0),
+                cover,
             })
             .collect())
     }

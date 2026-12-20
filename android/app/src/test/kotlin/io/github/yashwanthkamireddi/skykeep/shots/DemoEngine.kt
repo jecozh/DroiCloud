@@ -141,8 +141,8 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
     return PIndex(ids, taken, marks, aspects)
   }
   override fun photoAlbums() = if (empty) emptyList() else listOf(
-    PAlbum("a1", "Lisbon", false, null), PAlbum("a2", "Family", false, null),
-    PAlbum("a3", "Recipes", false, null), PAlbum("a4", "Screens", false, null),
+    PAlbum("a1", "Lisbon", false, null, 12u, "p1"), PAlbum("a2", "Family", false, null, 34u, "p2"),
+    PAlbum("a3", "Recipes", false, null, 0u, null), PAlbum("a4", "Screens", false, null, 7u, "p4"),
   )
   override fun photoSharedAlbums() = if (empty) emptyList() else listOf(PSharedAlbum("s1", "Summer 2026", 48u, "p4", false))
   override fun photoLibrary() = PLibraryChoice(PLibrary.BOTH, false)

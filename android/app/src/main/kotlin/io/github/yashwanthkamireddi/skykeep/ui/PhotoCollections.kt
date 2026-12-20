@@ -141,15 +141,13 @@ private fun SharedAlbumTile(engine: AccountInterface, a: PSharedAlbum, modifier:
 @Composable
 private fun AlbumTile(engine: AccountInterface, a: PAlbum, modifier: Modifier, onClick: () -> Unit) {
   val context = LocalContext.current
-  val cover by produceState<Pair<ImageBitmap?, Int>>(null to -1, a.id) {
-    val idx = withContext(Dispatchers.IO) { runCatching { engine.photoIndex(PView.Album(a.id)) }.getOrNull() }
-    value = (idx?.ids?.firstOrNull()?.let { thumbnail(context, engine, it, 360) }) to (idx?.ids?.size ?: 0)
-  }
+  val cover by produceState<ImageBitmap?>(null, a.id, a.cover) { value = a.cover?.let { thumbnail(context, engine, it, 360) } }
+
   Column(modifier.clickable(onClick = onClick).semantics(mergeDescendants = true) {}) {
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-      cover.first?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+      cover?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
     Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-    if (cover.second >= 0) Text("${cover.second}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("${a.count}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }

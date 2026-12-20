@@ -2663,6 +2663,24 @@ pub(crate) mod tests {
             Some("a"),
             "and its cover is the first it shows"
         );
+        // A hidden photo in the album is neither counted nor its cover; an empty album has neither.
+        lib.put_album_items(&[("AL".into(), "e".into(), 0)])
+            .unwrap();
+        lib.put_album(&Album {
+            id: "EM".into(),
+            name: "Empty".into(),
+            position: 1,
+            change_tag: None,
+            folder: false,
+            parent: None,
+            sort: Some(0),
+            sort_ascending: true,
+        })
+        .unwrap();
+        let counted = lib.albums_counted().unwrap();
+        assert_eq!(counted[0].1, 2, "the hidden photo is not counted");
+        assert_eq!(counted[0].2.as_deref(), Some("a"), "nor is it the cover");
+        assert_eq!((counted[1].1, counted[1].2.clone()), (0, None), "an empty album");
         lib.forget_album_items(&[("AL".into(), "a".into())])
             .unwrap();
         assert_eq!(lib.album_photos("AL").unwrap().len(), 1);
