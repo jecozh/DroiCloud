@@ -85,7 +85,7 @@ import uniffi.quince_mobile.PIndex
 import uniffi.quince_mobile.PLibraryChoice
 import uniffi.quince_mobile.PSharedAlbum
 import uniffi.quince_mobile.PSize
-private fun syncPhotos(context: Context) {
+internal fun syncPhotos(context: Context) {
   phoneAccount(context)?.let {
     ContentResolver.requestSync(it, PHOTOS_AUTHORITY, Bundle().apply {
       putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
@@ -95,7 +95,7 @@ private fun syncPhotos(context: Context) {
 }
 
 /** The person proves it is them (fingerprint, face, or the phone's screen lock) before Hidden opens. */
-private fun unlock(context: Context, onOk: () -> Unit) {
+internal fun unlock(context: Context, onOk: () -> Unit) {
   val prompt = BiometricPrompt.Builder(context).setTitle(context.getString(R.string.photos_show_hidden)).setSubtitle(context.getString(R.string.photos_show_hidden_detail))
   if (Build.VERSION.SDK_INT >= 30) {
     prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
@@ -158,75 +158,37 @@ internal fun PhotosPage(
   onAtEarliest: (Boolean) -> Unit = {},
   onScrollStart: () -> Unit = {},
   jumpToNewest: Int = 0,
+  // Raised each time the tab already shown is tapped again: whatever is open over its root
+  // page (an album, a place from the filter) closes.
+  popToRoot: Int = 0,
   accountButton: (@Composable () -> Unit)? = null,
   syncNote: PhotoSyncNote? = null,
-  // A place opened from Collections is a page of its own: `startKey` is the place it shows and
-  // `onClose` returns to Collections. Both null is the Library page itself.
-  startKey: String? = null,
-  onClose: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var key by rememberSaveable { mutableStateOf(startKey ?: "library") }
-  // A page opened for Hidden was unlocked before it opened (Collections asks).
-  var hiddenOpen by remember { mutableStateOf(startKey == "hidden") }
+  // The Library, or the words of a search; every other place is a page of its own (PlacePage).
+  val browser = rememberPhotoBrowser(engine, "library")
+  val key = browser.key
   var albums by remember { mutableStateOf<List<PAlbum>>(emptyList()) }
   var shared by remember { mutableStateOf<List<PSharedAlbum>>(emptyList()) }
   var library by remember { mutableStateOf<PLibraryChoice?>(null) }
-  var index by remember { mutableStateOf<PIndex?>(null) }
-  var open by rememberSaveable { mutableStateOf<Int?>(null) }
-  // The screen bounds of the tapped thumbnail, so the viewer can grow from it and shrink back.
-  var openBounds by remember { mutableStateOf<Rect?>(null) }
-  // Live screen bounds of every laid-out thumbnail, keyed by photo id, so closing shrinks back to
-  // the photo CURRENTLY being viewed (which may differ after paging) at its CURRENT grid position.
-  val thumbBounds = remember { mutableStateMapOf<String, Rect>() }
-  // The photo the viewer is showing right now (updates as the user pages); null when closed.
-  var viewingIndex by remember { mutableStateOf<Int?>(null) }
-  var columns by rememberSaveable { mutableIntStateOf(5) }
-  // Where the newest photos sit: at the foot (the default), as the iPhone has it, or at the top.
-  // Kept across launches.
-  val uiPrefs = remember { context.getSharedPreferences("photos_ui", Context.MODE_PRIVATE) }
-  var newestBottom by rememberSaveable { mutableStateOf(uiPrefs.getBoolean("newest_bottom", true)) }
-  // Square, the iPhone's Aspect Ratio Grid, or Fill. "aspect_grid" was Fill before it had a name.
-  var gridStyle by rememberSaveable {
-    mutableStateOf(
-      uiPrefs.getString("grid_style", null)?.let { k -> GridStyle.entries.firstOrNull { it.key == k } }
-        ?: if (uiPrefs.getBoolean("aspect_grid", false)) GridStyle.Fill else GridStyle.Square,
-    )
-  }
-  var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-  // Select enters this mode with nothing picked yet; long-press does too. It ends on Cancel,
-  // Back, or leaving the view. Distinct from `selected` so the bar can show before a first tap.
-  var selecting by remember { mutableStateOf(false) }
-  var filterOpen by remember { mutableStateOf(false) }
+  val idx = browser.index
+  val selectingNow = browser.selectingNow
   var noteOpen by remember { mutableStateOf(false) }
-  // Waiting on an approval: the Library (never a page opened from Collections) says so once by itself.
+  // Waiting on an approval: the Library says so once by itself.
   val approval = syncNote?.approval == true
   LaunchedEffect(approval) {
-    if (approval && startKey == null && onClose == null && !ApprovalAlert.raised && ApprovalAlert.on(context)) {
+    if (approval && !ApprovalAlert.raised && ApprovalAlert.on(context)) {
       ApprovalAlert.raised = true
       noteOpen = true
     }
   }
   var moreOpen by remember { mutableStateOf(false) }
-  // Where the filter button sits (in root pixels), so its menu opens from it.
-  var filterAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-  var generation by remember { mutableIntStateOf(0) }
-  val snackbar = remember { SnackbarHostState() }
-  // Hidden never opens without the person proving it is them in this sitting.
-  if (key == "hidden" && !hiddenOpen) key = "library"
+  val snackbar = browser.snackbar
   val place = placeOf(key, albums, shared)
-  val readOnly = key.startsWith(SHARED)
-  // Selection shows Skykeep's ordinary "N selected / Cancel" bar, so the immersive Library
-  // chrome gives way while picking. Other places and the embedded Photos tab keep the standard bar.
-  val selectingNow = selecting || selected.isNotEmpty()
   // The iCloud Photos app's Library, in its own task, uses the immersive header. It stays in
   // selection too, so the title and the filter/Select controls share one row as in Photos.
   val heroLibrary = standalone && key == "library" && !search
-  // A page of its own in the iCloud Photos app (an album, Favorites…): its own filter and the
-  // Library's view options, from the same round button.
-  val pageOwn = standalone && !heroLibrary && !search
-  var pageFilter by remember(key) { mutableStateOf(PageFilter.All) }
   // Let the owner hide its bottom tab bar while photos are being selected (the Photos app does).
   // Searching hides the owner's tab bar too, so the keyboard and results have the screen.
   LaunchedEffect(selectingNow, search) { onSelectionChange(selectingNow || search) }
@@ -234,58 +196,48 @@ internal fun PhotosPage(
   // The typed words become the place shown, a moment after typing stops; closing Search
   // returns to the Library.
   LaunchedEffect(search, query) {
-    if (search) { delay(250); key = QUERY + query.trim() }
-    else if (key.startsWith(QUERY)) key = "library"
+    if (search) { delay(250); browser.key = QUERY + query.trim() }
+    else if (browser.key.startsWith(QUERY)) browser.key = "library"
   }
   DisposableEffect(Unit) { onDispose { onSelectionChange(false) } }
 
-  // Hidden, and Recently Deleted (which can hold hidden photos), stay out of the Recents
-  // thumbnail and of screenshots while shown, a photo opened from them included.
-  val window = remember(context) {
-    generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-      .filterIsInstance<android.app.Activity>().firstOrNull()?.window
-  }
-  val sensitive = key == "hidden" || key == "deleted"
-  DisposableEffect(sensitive, window) {
-    if (sensitive) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-    onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+  // A place picked in Collections (or in the Library's filter) opens as a page of its own over
+  // it (Hidden once proven), and Back returns as it was.
+  var placeKey by rememberSaveable { mutableStateOf<String?>(null) }
+  fun openPlace(to: String) {
+    if (to == "hidden") unlock(context) { placeKey = "hidden" } else placeKey = to
   }
   // Hidden locks again whenever Skykeep leaves the screen: unlocking holds for this sitting only.
   val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
   DisposableEffect(lifecycle) {
     val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
-      if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        hiddenOpen = false
-        if (key == "hidden") { open = null; if (onClose != null) onClose() else key = "library" }
-      }
+      if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && placeKey == "hidden") placeKey = null
     }
     lifecycle.addObserver(watch)
     onDispose { lifecycle.removeObserver(watch) }
   }
+  // Leaving Collections by its tab bar closes the place opened from it; tapping the tab already
+  // shown goes to its root page.
+  var wasCollections by remember { mutableStateOf(collections) }
+  LaunchedEffect(collections) { if (wasCollections && !collections) placeKey = null; wasCollections = collections }
+  var firstRoot by remember { mutableStateOf(true) }
+  LaunchedEffect(popToRoot) { if (!firstRoot) placeKey = null; firstRoot = false }
 
-  // Asking Apple whether anything is new, and the upload banners, belong to the Library page: a
-  // place opened over Collections leaves them to it.
-  LaunchedEffect(Unit) { if (startKey == null) syncPhotos(context) }
-  DisposableEffect(Unit) {
-    val stop = Outcome.watch(context) { generation++ }
-    onDispose { stop() }
-  }
-  LaunchedEffect(key, generation) {
+  // Asking Apple whether anything is new, and the upload banners, belong to the Library page.
+  LaunchedEffect(Unit) { syncPhotos(context) }
+  LaunchedEffect(browser.generation) {
     withContext(Dispatchers.IO) {
-      runCatching { engine.photoIndex(place.view) }.getOrNull()?.let { index = it }
       runCatching { engine.photoAlbums() }.getOrNull()?.let { albums = it.filter { a -> !a.folder } }
       runCatching { engine.photoSharedAlbums() }.getOrNull()?.let { shared = it }
       runCatching { engine.photoLibrary() }.getOrNull()?.let { library = it }
     }
   }
-  LaunchedEffect(key) { if (key != "hidden") hiddenOpen = false; selected = emptySet(); selecting = false; filterOpen = false }
 
   // Uploads from the Upload button, read from their own folders (so they are right after the
   // app was closed mid-way): each second while one goes, every few seconds otherwise. One that
   // ended with everything gone is said once and let go of; one with failures stays until OK.
   var uploads by remember { mutableStateOf<List<SendToIphone.Upload>>(emptyList()) }
   LaunchedEffect(Unit) {
-    if (startKey != null) return@LaunchedEffect
     var ended = emptySet<String>()
     while (true) {
       val now = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
@@ -327,56 +279,14 @@ internal fun PhotosPage(
     }
   }
 
-  fun go(to: String) {
-    onCollectionsChange(false)
-    selected = emptySet()
-    selecting = false
-    filterOpen = false
-    if (to == "hidden") unlock(context) { hiddenOpen = true; key = "hidden" } else key = to
-  }
-
-  // A place picked in Collections opens as a page of its own over it (Hidden once proven), and
-  // Back returns to Collections as it was. It closes too when Collections is left by its tab bar.
-  var placeKey by rememberSaveable { mutableStateOf<String?>(null) }
-  var lastPlace by remember { mutableStateOf(placeKey ?: "library") }
-  if (placeKey != null) lastPlace = placeKey!!
-  fun openPlace(to: String) {
-    if (to == "hidden") unlock(context) { placeKey = "hidden" } else placeKey = to
-  }
-  LaunchedEffect(collections) { if (!collections) placeKey = null }
-
-  /**
-   * A flag on photos: recorded and shown at once (the index is read again), then sent by a
-   * Photos sync, which sends what waits before it reads. Asked for once the Undo has had its
-   * moment: a change undone before it went is taken off the queue, and Apple hears nothing.
-   */
-  fun flag(ids: List<String>, f: PFlag, on: Boolean, @StringRes undo: Int? = null) = scope.launch {
-    selected = emptySet()
-    selecting = false
-    val result = runCatching { withContext(Dispatchers.IO) { engine.photosSetFlag(ids, f, on) } }
-    generation++
-    result.exceptionOrNull()?.let { snackbar.showSnackbar((it as? EngineException.Failed)?.reason ?: context.getString(R.string.photos_not_changed)) }
-    if (result.isSuccess && undo != null) {
-      val back = snackbar.showSnackbar(context.getString(undo), actionLabel = context.getString(R.string.action_undo), duration = SnackbarDuration.Short)
-      if (back == SnackbarResult.ActionPerformed) {
-        runCatching { withContext(Dispatchers.IO) { engine.photosSetFlag(ids, f, !on) } }
-        generation++
-      }
-    }
-    if (result.isSuccess) syncPhotos(context)
-  }
-
-  BackHandler(enabled = selectingNow || collections || search || key != "library" || onClose != null) {
+  BackHandler(enabled = selectingNow || collections || search) {
     when {
-      selectingNow -> { selected = emptySet(); selecting = false }
+      selectingNow -> browser.clearSelection()
       search -> onSearchChange(false)
-      collections -> onCollectionsChange(false)
-      onClose != null -> onClose()
-      else -> key = "library"
+      else -> onCollectionsChange(false)
     }
   }
 
-  val idx = index
   // The viewer is no longer an early return that replaces the grid: it overlays the grid (below,
   // after the grid Box) and grows from / shrinks back to the tapped thumbnail's bounds.
   // Collections is a layer over the Library too (below), not a replacement for it: the grid keeps
@@ -385,22 +295,19 @@ internal fun PhotosPage(
 
   val grid = rememberLazyGridState()
   val collapse = rememberCollapse(grid)
+  val columns = browser.columns
+  val newestBottom = browser.newestBottom
+  val gridStyle = browser.gridStyle
   // Xiaomi's Gallery title names the dates of the photos actually on screen, not the whole
   // library. Item 0 is the header; the remaining items are photos in the immersive Library.
   val spanRange = stringResource(R.string.photos_span)
   val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
-  val shaped = gridStyle == GridStyle.Fill && (heroLibrary || pageOwn)
+  val shaped = gridStyle == GridStyle.Fill && heroLibrary
   // Rows that keep the photos' shapes depend on how many the person has asked for across, and
-  // on the width they fill (inside the page's margins on a page of its own).
-  val rowWidth = if (pageOwn) screenWidthDp - 2 * Space.page.value else screenWidthDp
-  val justify = if (shaped) Justify(rowWidth, rowWidth / columns) else null
-  val rows = remember(idx, heroLibrary, zoom, newestBottom, shaped, if (shaped) columns else 0, screenWidthDp, pageFilter) {
-    idx?.let { i ->
-      if (heroLibrary) cells(i, zoom, !newestBottom, justify)
-      // A page of its own keeps its own order (an album's), drawn as chosen and filtered as chosen.
-      else if (pageOwn) cells(i, justify = justify, only = pageFilter.takeIf { it != PageFilter.All }?.let { f -> { at -> f.keep(i.marks[at].toInt()) } })
-      else cells(i)
-    }
+  // on the width they fill.
+  val justify = if (shaped) Justify(screenWidthDp, screenWidthDp / columns) else null
+  val rows = remember(idx, heroLibrary, zoom, newestBottom, shaped, if (shaped) columns else 0, screenWidthDp) {
+    idx?.let { i -> if (heroLibrary) cells(i, zoom, !newestBottom, justify) else cells(i) }
   }
   // The photos on screen, found through the rows (headings are rows too, and are skipped).
   val visibleTimes by remember(grid, idx, rows) {
@@ -424,15 +331,15 @@ internal fun PhotosPage(
     val n = rows?.size ?: return@LaunchedEffect
     // Never reposition the grid while a photo is open over it (it would shift the list behind the
     // viewer, so closing lands somewhere else).
-    if (open == null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
+    if (browser.open == null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
   }
   // Changing the grouping keeps the grid at the earliest photos, where the switch is, so it
   // stays under the person's finger.
   var firstZoom by remember { mutableStateOf(true) }
   LaunchedEffect(zoom) {
-    columns = zoom.columns
+    browser.columns = zoom.columns
     val n = rows?.size
-    if (open == null && !firstZoom && n != null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
+    if (browser.open == null && !firstZoom && n != null && n > 0 && heroLibrary) grid.scrollToItem(if (newestBottom) n else 0)
     firstZoom = false
   }
   // The Photos tab tapped again, or a grouping tapped: go to the newest photos. As the iPhone
@@ -441,7 +348,7 @@ internal fun PhotosPage(
   var firstJump by remember { mutableStateOf(true) }
   LaunchedEffect(jumpToNewest) {
     val n = rows?.size
-    if (open == null && !firstJump && n != null && n > 0 && heroLibrary) {
+    if (browser.open == null && !firstJump && n != null && n > 0 && heroLibrary) {
       val target = if (newestBottom) n else 0
       val near = if (newestBottom) (target - RUN_IN_ROWS).coerceAtLeast(grid.firstVisibleItemIndex)
                  else (target + RUN_IN_ROWS).coerceAtMost(grid.firstVisibleItemIndex)
@@ -465,15 +372,12 @@ internal fun PhotosPage(
   val barFade by remember(grid) {
     derivedStateOf { if (grid.firstVisibleItemIndex > 0) 1f else (grid.firstVisibleItemScrollOffset / 160f).coerceIn(0f, 1f) }
   }
-  val visibleYears = yearSpan(visibleTimes.maxOrNull(), visibleTimes.minOrNull())
   // The grid's bottom inset (LocalBottomBar) stays constant while a photo is open: the viewer no
-  // longer collapses it to 0 (see Main.kt), so the grid never reflows on open or close -- no need
-  // to freeze it here any more.
+  // longer collapses it to 0 (see Main.kt), so the grid never reflows on open or close.
   // Outer box holds the grid and, over it, the photo viewer that grows from the tapped thumbnail.
   Box(Modifier.fillMaxSize()) {
    Box(Modifier.fillMaxSize()) {
-    // A page of its own (an album, Favorites…): the photos inside the page's margins, and its
-    // title and month headings starting where the first photo does, as iPadOS has them.
+    // Photos inside the page's margins unless this is the immersive Library.
     val inset = !heroLibrary && !search
     val margin = if (inset) Space.page else 0.dp
     val header: @Composable () -> Unit = {
@@ -519,10 +423,8 @@ internal fun PhotosPage(
       idx.ids.isEmpty() -> Column(Modifier.padding(horizontal = margin)) {
         header()
         EmptyState(
-          if (key == "deleted") R.drawable.ic_trash else if (key == "favorites") R.drawable.ic_heart else if (search) R.drawable.ic_search else R.drawable.ic_photos,
+          if (search) R.drawable.ic_search else R.drawable.ic_photos,
           stringResource(when {
-            key == "deleted" -> R.string.photos_empty_deleted
-            key == "favorites" -> R.string.photos_empty_favorites
             search && query.isBlank() -> R.string.photos_search_hint
             search -> R.string.photos_search_none
             else -> R.string.photos_empty
@@ -531,14 +433,11 @@ internal fun PhotosPage(
         )
       }
       else -> Grid(
-        engine, idx, rows ?: emptyList(), columns, selected, grid, header, thumbBounds,
-        fit = gridStyle == GridStyle.Fit && (heroLibrary || pageOwn),
-        onColumns = { columns = it },
-        onTap = { i, b ->
-          val id = idx.ids[i]
-          if (selectingNow) selected = if (id in selected) selected - id else selected + id else { openBounds = b; open = i }
-        },
-        onHold = { i -> selecting = true; selected = selected + idx.ids[i] },
+        engine, idx, rows ?: emptyList(), columns, browser.selected, grid, header, browser.thumbBounds,
+        fit = gridStyle == GridStyle.Fit && heroLibrary,
+        onColumns = { browser.columns = it },
+        onTap = browser::tap,
+        onHold = browser::hold,
         inset = inset,
         modifier = Modifier.fillMaxSize().padding(horizontal = margin),
       )
@@ -565,18 +464,18 @@ internal fun PhotosPage(
         note = syncNote,
         onNote = { noteOpen = true },
         fade = barFade,
-        onFilter = { filterOpen = true },
+        onFilter = { browser.filterOpen = true },
         onMore = { moreOpen = true },
-        onSelect = { selecting = true },
-        onCancel = { selected = emptySet(); selecting = false },
-        onFilterPlaced = { filterAnchor = it },
-        filterOpen = filterOpen,
+        onSelect = { browser.selecting = true },
+        onCancel = browser::clearSelection,
+        onFilterPlaced = { browser.filterAnchor = it },
+        filterOpen = browser.filterOpen,
         onUpload = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
       )
       GlassMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
         DropdownMenuItem(
           text = { Text(stringResource(R.string.photos_select)) },
-          onClick = { moreOpen = false; selecting = true },
+          onClick = { moreOpen = false; browser.selecting = true },
           leadingIcon = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
         )
         DropdownMenuItem(
@@ -587,99 +486,52 @@ internal fun PhotosPage(
       }
     } else if (selectingNow) {
       TopBar(
-        pluralStringResource(R.plurals.photos_selected, selected.size, selected.size), collapse,
-        alwaysTitled = true, onBack = { selected = emptySet(); selecting = false },
+        pluralStringResource(R.plurals.photos_selected, browser.selected.size, browser.selected.size), collapse,
+        alwaysTitled = true, onBack = browser::clearSelection,
         backLabel = stringResource(R.string.photos_cancel_selection),
       )
     } else {
-      TopBar(
-        place.title(), collapse,
-        onBack = onClose ?: if (key != "library") ({ key = "library" }) else null, backLabel = stringResource(if (onClose != null) R.string.photos_collections else R.string.photos_library),
-        // The page's own large title is enough: only the back button floats over the photos.
-        bare = true,
-      ) {
-        // The filter, as on the Library: this page's own filter and the view options.
-        if (pageOwn) Box(Modifier.onGloballyPositioned { filterAnchor = it.boundsInRoot() }.graphicsLayer { alpha = if (filterOpen) 0f else 1f }) {
-          BarButton(R.drawable.ic_filter, stringResource(R.string.photos_filter), { filterOpen = true }, tint = if (pageFilter != PageFilter.All) mark(Palette.App.Photos) else MaterialTheme.colorScheme.onSurface)
-        }
+      TopBar(place.title(), collapse, onBack = null, backLabel = stringResource(R.string.photos_library), bare = true) {
         // Upload, in the library only: what is picked goes to the library (not to an album).
         if (key == "library") BarButton(R.drawable.ic_add, stringResource(R.string.photos_upload), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, tint = mark(Palette.App.Photos))
         // In the standalone app Collections is a tab in the bottom bar, not a top-right button.
         if (!standalone) BarButton(R.drawable.ic_albums, stringResource(R.string.photos_collections), { onCollectionsChange(true) }, tint = mark(Palette.App.Photos))
       }
     }
-    if (selectingNow) SelectionBar(
-      key, selected.size, readOnly, Modifier.align(Alignment.BottomCenter),
-      onShare = { val ids = selected.toList(); selected = emptySet(); scope.launch { share(context, engine, ids) } },
-      onFavorite = { flag(selected.toList(), PFlag.FAVORITE, true) },
-      onHide = { flag(selected.toList(), PFlag.HIDDEN, key != "hidden", if (key != "hidden") R.string.photos_hidden else R.string.photos_shown_again) },
-      onDelete = {
-        if (key == "deleted") flag(selected.toList(), PFlag.EXPUNGED, true)
-        else flag(selected.toList(), PFlag.DELETED, true, R.string.photos_moved_to_deleted)
-      },
-      onRecover = { flag(selected.toList(), PFlag.DELETED, false) },
-    )
+    if (selectingNow) BrowserSelectionBar(browser, Modifier.align(Alignment.BottomCenter))
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBar.current + if (selectingNow) 72.dp else 8.dp))
-    BackHandler(enabled = filterOpen) { filterOpen = false }
+    BackHandler(enabled = browser.filterOpen) { browser.filterOpen = false }
     FilterMenu(
-      open = filterOpen && (heroLibrary || pageOwn) && !search,
-      anchor = filterAnchor,
-      onDismiss = { filterOpen = false },
+      open = browser.filterOpen && heroLibrary && !search,
+      anchor = browser.filterAnchor,
+      onDismiss = { browser.filterOpen = false },
     ) {
-      if (pageOwn) {
-        // An album's photos filtered where they are; the Library's views would leave the album.
-        PageFilter.entries.forEach { f ->
-          FilterMenuRow(stringResource(f.label), checked = pageFilter == f) { filterOpen = false; pageFilter = f }
+      // The Library's views: each other one opens as a page of its own, with Back to the Library.
+      FILTER_VIEWS.forEach { (viewKey, label) ->
+        FilterMenuRow(stringResource(label), checked = viewKey == key) {
+          browser.filterOpen = false
+          if (viewKey != "library") openPlace(viewKey)
         }
-      } else FILTER_VIEWS.forEach { (viewKey, label) ->
-        FilterMenuRow(stringResource(label), checked = viewKey == key) { go(viewKey) }
       }
       FilterMenuDivider()
       // View Options: the three ways of drawing the photos, one of them ticked.
       FilterMenuLabel(stringResource(R.string.photos_view_options))
       GridStyle.entries.forEach { style ->
         FilterMenuRow(stringResource(style.label), checked = gridStyle == style) {
-          filterOpen = false
-          gridStyle = style
-          uiPrefs.edit().putString("grid_style", style.key).remove("aspect_grid").apply()
+          browser.filterOpen = false
+          browser.chooseStyle(style)
         }
       }
-      // The Library's order; a page of its own keeps its own (an album's, as it is in iCloud).
-      if (!pageOwn) {
-        FilterMenuDivider()
-        FilterMenuRow(stringResource(R.string.photos_newest_bottom), checked = newestBottom) {
-          filterOpen = false
-          newestBottom = !newestBottom
-          uiPrefs.edit().putBoolean("newest_bottom", newestBottom).apply()
-        }
+      FilterMenuDivider()
+      FilterMenuRow(stringResource(R.string.photos_newest_bottom), checked = newestBottom) {
+        browser.filterOpen = false
+        browser.toggleNewestBottom()
       }
     }
    }
    // The viewer overlays the grid: it grows from the tapped thumbnail's bounds and shrinks back
    // to whichever photo is on screen at close -- scrolling the grid to it first if it is off-screen.
-   val at = open
-   if (at != null && idx != null && at in idx.ids.indices) {
-     ZoomOverlay(
-       enterBounds = openBounds,
-       // The live bounds of the photo currently being viewed, or null if it is off-screen.
-       exitBounds = { thumbBounds[idx.ids.getOrNull(viewingIndex ?: at)] },
-       // The thumbnail of whichever photo is being viewed, for the cropped grow/shrink.
-       heroBitmap = { thumbs.get(idx.ids.getOrNull(viewingIndex ?: at) ?: "") },
-       // Scroll the grid so the current photo's cell is laid out, so exitBounds can resolve.
-       ensureVisible = {
-         val i = viewingIndex ?: at
-         val r = (rows ?: emptyList()).indexOfFirst { (it is Cell.Photo && it.at == i) || (it is Cell.Strip && i in it.ats) }
-         if (r >= 0) {
-           grid.scrollToItem(r + 1) // +1: item 0 is the header
-           withFrameNanos {}        // let the cell lay out and report its bounds
-           withFrameNanos {}
-         }
-       },
-       onClosed = { open = null; viewingIndex = null },
-     ) { requestClose ->
-       Viewer(engine, idx, at, readOnly, onClose = requestClose, onPage = { viewingIndex = it }, onFlag = { id, f, on, undo -> flag(listOf(id), f, on, undo) })
-     }
-   }
+   BrowserViewer(browser, grid, rows)
    // Collections over the Library, opaque so nothing of the grid is touched through it.
    AnimatedVisibility(
      collections,
@@ -697,7 +549,7 @@ internal fun PhotosPage(
          onLibrary = { which ->
            scope.launch {
              withContext(Dispatchers.IO) { runCatching { engine.photoSetLibrary(which) } }
-             generation++
+             browser.generation++
            }
          },
        )
@@ -714,6 +566,9 @@ internal fun PhotosPage(
      GlassAlert(syncNote.status, syncNote.message, buttons) { noteOpen = false }
    }
    // A place opened from Collections: a page of its own over it, sliding in as a pushed page does.
+   // It keeps the last place while it slides out.
+   var lastPlace by remember { mutableStateOf("library") }
+   placeKey?.let { lastPlace = it }
    AnimatedVisibility(
      placeKey != null,
      enter = slideInHorizontally(androidx.compose.animation.core.tween(260)) { it } + fadeIn(androidx.compose.animation.core.tween(200)),
@@ -723,8 +578,9 @@ internal fun PhotosPage(
        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
          .blockTouchesBelow(),
      ) {
-       PhotosPage(
-         engine, standalone = true, startKey = lastPlace, onClose = { placeKey = null },
+       PlacePage(
+         engine, lastPlace, albums, shared, backLabel = R.string.photos_collections.takeIf { collections } ?: R.string.photos_library,
+         onClose = { placeKey = null },
          onSelectionChange = onSelectionChange,
        )
      }

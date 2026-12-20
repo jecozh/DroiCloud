@@ -144,6 +144,8 @@ fun MainScreens(
   var photoCollections by rememberSaveable { mutableStateOf(false) }
   // While photos are selected the photo-only app hides its tab bar, as the Photos app does.
   var photoSelecting by remember { mutableStateOf(false) }
+  // Raised when the tab already shown is tapped again: its page goes back to the root.
+  var photoRoot by remember { mutableIntStateOf(0) }
   var photoSearch by rememberSaveable { mutableStateOf(false) }
   // The photo-only app's settings sheet, opened from the account button.
   var photoSettings by rememberSaveable { mutableStateOf(false) }
@@ -259,6 +261,7 @@ fun MainScreens(
               onZoomChange = { photoZoom = it },
               onAtEarliest = { photoAtEarliest = it; photoTabsOpen = false }, onScrollStart = { photoTabsOpen = false; photoZoomHold = false },
               jumpToNewest = photoJump,
+              popToRoot = photoRoot,
               syncNote = syncNote,
             )
             Tab.Drive -> DrivePage(engine)
@@ -291,7 +294,8 @@ fun MainScreens(
           onSearch = { photoCollections = false; photoSearch = true },
         ) { toCollections ->
           if (toCollections != photoCollections) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-          // Photos tapped while it is already showing: back to the newest photos.
+          // A tab tapped while it is already showing: back to its root page; the Library too goes to the newest photos.
+          if (toCollections == photoCollections) photoRoot++
           if (!toCollections && !photoCollections) { photoJump++; photoZoomHold = false }
           photoCollections = toCollections
         } else TabBar(tab, Modifier.align(Alignment.BottomCenter)) { t ->
