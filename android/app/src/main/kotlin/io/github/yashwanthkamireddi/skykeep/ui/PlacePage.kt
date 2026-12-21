@@ -111,11 +111,10 @@ internal fun PlacePage(
           Spacer(Modifier.statusBarsPadding().height(Space.bar))
           LargeTitle(
             place.title(),
-            idx?.let { i ->
-              val n = i.ids.size
-              listOfNotNull(span(i, stringResource(R.string.photos_span)), pluralStringResource(R.plurals.photos_items, n, n)).joinToString(" · ")
-            },
+            // Only how many there are, after the place's own mark; no span of dates.
+            idx?.let { i -> pluralStringResource(R.plurals.photos_items, i.ids.size, i.ids.size) },
             start = 0.dp,
+            subtitleIcon = place.icon,
           )
         }
       }

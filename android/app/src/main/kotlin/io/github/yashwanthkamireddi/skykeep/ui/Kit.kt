@@ -221,13 +221,20 @@ fun LargeTitle(
   modifier: Modifier = Modifier,
   // Where the words start: the page's margin, or nothing where the page around it already has it.
   start: Dp = Space.page + 4.dp,
+  // A small mark before the quiet line (an album's, on its page).
+  subtitleIcon: Int? = null,
 ) {
   Column(modifier.fillMaxWidth().padding(start = start, end = Space.page, top = 4.dp, bottom = 12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       leading?.invoke()
       Text(title, style = MaterialTheme.typography.headlineLarge, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
     }
-    subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    subtitle?.let {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        subtitleIcon?.let { Icon(painterResource(it), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp)) }
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
   }
 }
 
