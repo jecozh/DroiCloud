@@ -472,6 +472,7 @@
     <string name="photos_types">Types</string>
     <string name="photos_sync_syncing">Syncing</string>
     <string name="photos_syncing_library">Syncing photos…</string>
+    <string name="photos_group_by">Group by</string>
     <string name="photos_sync_syncing_detail">Photos are syncing with iCloud.</string>
     <string name="photos_sync_sign_in">Authorization needed</string>
     <string name="photos_sync_sign_in_detail">DroiCloud’s connection to iCloud has expired. Authorize again to keep syncing photos.</string>

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,8 @@ internal fun PlacePage(
   val snackbar = browser.snackbar
   // This page's own filter, as the iPhone's album filter; the Library's views would leave the place.
   var pageFilter by remember { mutableStateOf(PageFilter.All) }
+  // How its photos are grouped (Years, Months, Days, All), chosen in the filter menu; All by default.
+  var zoom by rememberSaveable { mutableStateOf(Zoom.All) }
   // The owner hides its tab bar while photos are picked.
   LaunchedEffect(selectingNow) { onSelectionChange(selectingNow) }
   DisposableEffect(Unit) { onDispose { onSelectionChange(false) } }
@@ -88,10 +91,16 @@ internal fun PlacePage(
   // the width they fill, inside the page's margins.
   val rowWidth = screenWidthDp - 2 * Space.page.value
   val justify = if (shaped) Justify(rowWidth, rowWidth / columns) else null
-  val rows = remember(idx, shaped, if (shaped) columns else 0, screenWidthDp, pageFilter) {
+  // Each grouping has its own number a row, as the Library's has.
+  var firstZoom by remember { mutableStateOf(true) }
+  LaunchedEffect(zoom) {
+    if (!firstZoom) browser.columns = gridColumns(zoom.columns, screenWidthDp)
+    firstZoom = false
+  }
+  val rows = remember(idx, shaped, if (shaped) columns else 0, screenWidthDp, pageFilter, zoom) {
     // A page keeps its own order (an album's), drawn as chosen and filtered as chosen.
     idx?.let { i ->
-      cells(i, justify = justify, only = pageFilter.takeIf { it != PageFilter.All }?.let { f -> { at -> f.keep(i.marks[at].toInt()) } })
+      cells(i, zoom, justify = justify, only = pageFilter.takeIf { it != PageFilter.All }?.let { f -> { at -> f.keep(i.marks[at].toInt()) } })
     }
   }
 
@@ -161,6 +170,11 @@ internal fun PlacePage(
       FilterMenu(open = browser.filterOpen, anchor = browser.filterAnchor, onDismiss = { browser.filterOpen = false }) {
         PageFilter.entries.forEach { f ->
           FilterMenuRow(stringResource(f.label), checked = pageFilter == f) { browser.filterOpen = false; pageFilter = f }
+        }
+        FilterMenuDivider()
+        FilterMenuLabel(stringResource(R.string.photos_group_by))
+        Zoom.entries.forEach { z ->
+          FilterMenuRow(stringResource(z.label), checked = zoom == z) { browser.filterOpen = false; zoom = z }
         }
         FilterMenuDivider()
         // View Options: the three ways of drawing the photos, one of them ticked.

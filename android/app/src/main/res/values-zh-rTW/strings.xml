@@ -400,6 +400,7 @@
     <string name="photos_types">類型</string>
     <string name="photos_sync_syncing">同步中</string>
     <string name="photos_syncing_library">正在同步照片…</string>
+    <string name="photos_group_by">分組方式</string>
     <string name="photos_sync_syncing_detail">照片正在與 iCloud 同步。</string>
     <string name="photos_sync_sign_in">需要授權</string>
     <string name="photos_sync_sign_in_detail">DroiCloud 與 iCloud 的連線已失效。重新授權後才能繼續同步照片。</string>
