@@ -126,6 +126,11 @@
     <color type="primary" scheme_preference="dark">#0B2A4A</color>
   </branding>
   <releases>
+    <release version="0.2.4" date="2026-12-22">
+      <description>
+        <p>The Photos pages are rebuilt: an album, Favorites and the other places are pages of their own, with predictive back and a count with their mark under the title. A place groups its photos by Years, Months, Days or All from its filter menu. Tablets and other wide screens get a sidebar and more photos a row. An empty library says it is syncing, and the tabs are named Library and Collections. Albums show their cover and count without reading every photo.</p>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-16">
       <description>
         <p>Originals kept inside the app or shown in the phone gallery, hidden photos only ever inside the app; choose the folders to back up and the apps with their own home screen icon; Square, Aspect Ratio Grid and Fill views; albums with their own filter; iPadOS-style alerts.</p>
